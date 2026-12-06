@@ -5,6 +5,8 @@ import os
 import pathlib
 import sys
 
+from dotenv import load_dotenv
+from loguru import logger
 from pydantic import TypeAdapter
 from sqlalchemy import URL
 
@@ -58,6 +60,11 @@ def parse_args() -> argparse.Namespace:
         "--no-config",
         action="store_true",
         help="不读配置文件，仅用内置默认 + 命令行参数",
+    )
+    parser.add_argument(
+        "--env-file",
+        type=pathlib.Path,
+        help="环境变量文件，覆盖默认 .env；开发用 .env.develop 开 DEBUG",
     )
     parser.add_argument(
         "--page-start",
@@ -189,7 +196,13 @@ async def run(args: argparse.Namespace) -> None:
 
 
 def run_cli() -> None:
-    asyncio.run(run(parse_args()))
+    args = parse_args()
+    if args.env_file is not None:
+        # AI: --env-file 在默认 .env 之后加载并覆盖，用于切换日志级别等运行参数
+        load_dotenv(args.env_file, override=True)
+    logger.remove()
+    logger.add(sys.stderr, level=os.environ.get("LOG_LEVEL", "INFO"))
+    asyncio.run(run(args))
 
 
 if __name__ == "__main__":
