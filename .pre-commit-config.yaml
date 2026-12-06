@@ -1,0 +1,40 @@
+# 安装：uv run pre-commit install
+# 升级钩子版本：uv run pre-commit autoupdate
+# 根目录单 pyproject.toml 项目，所有钩子从仓库根执行。
+
+repos:
+- repo: https://github.com/pre-commit/pre-commit-hooks
+  rev: v5.0.0
+  hooks:
+  - id: check-toml
+  - id: check-yaml
+  - id: check-added-large-files
+  - id: end-of-file-fixer
+    exclude: \.(docx|xlsx|png|jpe?g|gif|ico|pdf)$
+  - id: trailing-whitespace
+    exclude: \.(docx|xlsx|png|jpe?g|gif|ico|pdf)$
+
+- repo: https://github.com/astral-sh/ruff-pre-commit
+  rev: v0.17.4
+  hooks:
+  # 配置在仓库根 ruff.toml，src = ["src"] 只声明路径、不写死包名。
+  - id: ruff-check
+    args: [--fix]
+  - id: ruff-format
+
+- repo: https://github.com/astral-sh/uv-pre-commit
+  rev: 0.13.5
+  hooks:
+  - id: uv-lock
+    args: [--directory, .]
+    pass_filenames: false
+    always_run: true
+
+- repo: local
+  hooks:
+  - id: ty
+    name: ty (type check)
+    entry: uv run --frozen ty check .
+    language: system
+    pass_filenames: false
+    always_run: true

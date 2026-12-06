@@ -1,0 +1,25 @@
+# Python-generated files
+__pycache__/
+*.py[oc]
+build/
+dist/
+wheels/
+*.egg-info
+
+# Virtual environments
+.venv
+
+# Local environment and private data
+.env*
+!*.example
+input/
+output/
+
+# Playwright runtime artifacts
+.playwright-mcp/
+test-results/
+playwright-report/
+blob-report/
+.playwright/
+.chrome-profile/
+.chrome-profile-*/

@@ -1,0 +1,9 @@
+# ruff 从任意 cwd 都会向上发现本文件，并把所在目录（仓库根）作为 project_root。
+# src 只声明源码路径，不写死包名：src/ 下所有顶层包/模块都会被自动识别为第一方。
+src = ["src"]
+target-version = "py315"  # 与 pyproject.toml 的 requires-python 保持一致
+
+[lint]
+# AI: 浏览器清理路径需要吞掉任意异常后继续关闭其余资源；此处全局忽略 BLE001，
+# 代价是其它模块若出现盲目捕获将不再被 ruff 拦截，属于已知防线缺口。
+ignore = ["BLE001"]

@@ -1,0 +1,31 @@
+[project]
+name = "job-hunt-workflow"
+version = "0.1.0"
+description = "BOSS 直聘岗位采集、AI 评估与打招呼投递"
+readme = "README.md"
+authors = [
+    { name = "Baijiu" }
+]
+requires-python = ">=3.15"
+dependencies = [
+    "loguru>=0.8.0",
+    "openpyxl>=3.1.5",
+    "pydantic>=2.14.4",
+    "python-dotenv>=1.2.4",
+    "rebrowser-playwright>=1.64.102",
+    "sqlalchemy>=2.1.10",
+]
+
+[project.scripts]
+job-hunt-workflow = "job_hunt_workflow.cli:run_cli"
+
+[build-system]
+requires = ["uv_build>=0.13.5,<0.14.0"]
+build-backend = "uv_build"
+
+[dependency-groups]
+dev = [
+    "pre-commit>=4.7.0",
+    "ruff>=0.17.6",
+    "ty>=1.2.0",
+]
