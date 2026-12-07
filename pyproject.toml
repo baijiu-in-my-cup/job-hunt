@@ -29,3 +29,19 @@ dev = [
     "ruff>=0.17.6",
     "ty>=1.2.0",
 ]
+
+[tool.ruff]
+force-exclude = true
+
+[tool.ruff.lint]
+# AI: loguru 不是标准库 logging，显式声明后 BLE001 才认可 logger.exception 作为兜底异常的合法出口
+logger-objects = ["loguru.logger"]
+
+[tool.ruff.format]
+quote-style = "double"
+indent-style = "space"
+line-ending = "auto"
+
+[[tool.uv.index]]
+url = "https://pypi.tuna.tsinghua.edu.cn/simple"
+default = true

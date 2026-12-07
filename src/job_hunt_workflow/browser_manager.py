@@ -12,6 +12,9 @@ from rebrowser_playwright.async_api import (
     Playwright,
     async_playwright,
 )
+from rebrowser_playwright.async_api import (
+    Error as PlaywrightError,
+)
 from rebrowser_playwright.async_api import expect as pw_expect
 
 
@@ -57,13 +60,13 @@ class BrowserManager:
                     "about:blank",
                     wait_until="commit",
                 )
-            except Exception as e:
+            except PlaywrightError as e:
                 logger.warning(
                     f"页面无法导航至about:blank: {e}",
                 )
         try:
             await browser_context.unroute_all(behavior="wait")
-        except Exception as e:
+        except PlaywrightError as e:
             logger.warning(f"无法清理路由处理器:{e}")
 
     async def __aenter__(self) -> Self:
@@ -76,8 +79,8 @@ class BrowserManager:
         except Exception:
             try:
                 await self.__aexit__()
-            except Exception as cleanup_error:
-                logger.warning(f"启动失败后的清理出现异常:{cleanup_error!s}")
+            except Exception:
+                logger.exception("启动失败后的清理出现异常")
             raise
         finally:
             self.stop = self.__aexit__

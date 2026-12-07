@@ -3,6 +3,7 @@ import random
 from collections.abc import AsyncIterator
 from datetime import datetime
 
+from loguru import logger
 from pydantic import BaseModel, Field, model_validator
 from rebrowser_playwright.async_api import Page
 from rebrowser_playwright.async_api import expect as pw_expect
@@ -102,6 +103,7 @@ class BossPage:
                 status, error = exc.status, str(exc)[:300]
             except Exception as exc:
                 # AI: 平台 DOM 异常统一落为 failed，避免单个岗位异常中断整批
+                logger.exception("单个岗位打招呼出现异常")
                 status, error = "failed", str(exc)[:300]
             counts[status] += 1
             finished_at = datetime.now()

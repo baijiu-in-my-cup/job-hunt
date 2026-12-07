@@ -4,6 +4,7 @@ from collections.abc import AsyncIterator, Awaitable
 from urllib.parse import urlparse
 
 from pydantic import BaseModel, Field, model_validator
+from rebrowser_playwright.async_api import Error as PlaywrightError
 from rebrowser_playwright.async_api import Page, Response
 from rebrowser_playwright.async_api import expect as pw_expect
 
@@ -237,7 +238,7 @@ class CollectWorker:
     async def _snapshot(self, response: Response) -> None:
         try:
             payload = await response.json()
-        except Exception as exc:
+        except PlaywrightError as exc:
             await self._responses.put(
                 ResponseError(f"读取列表响应失败：{exc}", response=response)
             )
