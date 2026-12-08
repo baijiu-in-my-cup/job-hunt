@@ -104,6 +104,14 @@ class Trace(BaseModel):
         # AI: 运行记录的对外形态就是 JSON，输出格式归模型自己所有，调用方直接 print
         return self.model_dump_json(indent=2)
 
+    def end(self, error: BaseException | None = None) -> None:
+        # AI: 收尾规则只此一处：失败与中断同样写 ended_at，成败看 error；
+        # AI: KeyboardInterrupt/CancelledError 的 str() 为空，只留类型名
+        self.ended_at = datetime.now()
+        if error is not None:
+            name = type(error).__name__
+            self.error = f"{name}: {error}" if str(error) else name
+
 
 # AI: LLM 响应只含判断所需字段；selected_resume 是写库配置，不暴露给模型
 class EvaluationItem(BaseModel):

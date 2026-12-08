@@ -19,29 +19,39 @@ class BossDeliveryService:
         limit: int,
         options: ChatOptions,
     ) -> Trace:
-        # AI: 浏览器生命周期属于 service，CLI 只负责展示 Trace
-        async with (
-            BrowserManager() as manager,
-            manager.new_browser_context(
-                storage_state=browser_storage_state
-            ) as browser_context,
-        ):
-            page = (
-                browser_context.pages[0]
-                if browser_context.pages
-                else await browser_context.new_page()
-            )
-            return await self._run(page, limit, options)
-
-    async def _run(self, page: Page, limit: int, options: ChatOptions) -> Trace:
-        targets = self.repositories.jobs.pending_delivery(limit, "boss")
-        # AI: 运行记录由 service 产出并落库，平台层只回吐会话
-        trace = Trace(
-            domain="boss.deliver",
-            started_at=datetime.now(),
-            data={"target_count": len(targets)},
-        )
+        # AI: 运行记录覆盖整个 run，浏览器启动失败也要留下记录
+        trace = Trace(domain="boss.deliver", started_at=datetime.now())
         self.repositories.traces.save(trace)
+
+        # AI: 浏览器生命周期属于 service，CLI 只负责展示 Trace
+        try:
+            async with (
+                BrowserManager() as manager,
+                manager.new_browser_context(
+                    storage_state=browser_storage_state
+                ) as browser_context,
+            ):
+                page = (
+                    browser_context.pages[0]
+                    if browser_context.pages
+                    else await browser_context.new_page()
+                )
+                await self._run(page, limit, options, trace)
+        except BaseException as exc:
+            # AI: 补完记录再原样抛出，避免库里只剩 ended_at 为空的半成品
+            trace.end(exc)
+            self.repositories.traces.save(trace)
+            raise
+
+        trace.end()
+        self.repositories.traces.save(trace)
+        return trace
+
+    async def _run(
+        self, page: Page, limit: int, options: ChatOptions, trace: Trace
+    ) -> None:
+        targets = self.repositories.jobs.pending_delivery(limit, "boss")
+        trace.data["target_count"] = len(targets)
 
         # AI: 计数取自 action_status 而非 status——status 把 succeeded 与 already_done
         # 都压成 greeted，从它反推会丢掉"本次是否真的发出"
@@ -53,17 +63,6 @@ class BossDeliveryService:
                     conversation.platform, conversation.job_id, conversation.status
                 )
                 counts[conversation.action_status] += 1
-        except BaseException as exc:
-            # AI: 补完记录再原样抛出，避免库里只剩 ended_at 为空的半成品
-            name = type(exc).__name__
-            trace.ended_at = datetime.now()
-            # AI: KeyboardInterrupt/CancelledError 的 str() 为空，只留类型名
-            trace.error = f"{name}: {exc}" if str(exc) else name
+        finally:
+            # AI: 计数在成功与失败时都要留下，异常继续向上抛给 run 收尾
             trace.data.update(counts)
-            self.repositories.traces.save(trace)
-            raise
-
-        trace.ended_at = datetime.now()
-        trace.data.update(counts)
-        self.repositories.traces.save(trace)
-        return trace
