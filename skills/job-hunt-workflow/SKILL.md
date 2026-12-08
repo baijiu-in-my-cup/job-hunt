@@ -1,29 +1,31 @@
 ---
 name: job-hunt-workflow
 description: BOSS 直聘岗位采集、AI 评估与打招呼投递。当用户要求采集职位、分析岗位市场、筛选投递目标、生成打招呼话术，或提到 BOSS 直聘/zhipin/求职投递时使用。
-allowed-tools: Bash(uv:*)
+allowed-tools: Bash(job-hunt-workflow:*)
 ---
 
 # Job Hunt Workflow
+
+命令为 `job-hunt-workflow`，由仓库的 `uv tool install --editable .` 安装，任何目录都可执行。提示 command not found 时让用户先装。
 
 ## Quick start
 
 ```bash
 # 采集一页，页码由用户指定
-uv run python -m job_hunt_workflow collect --page-start 1 --page-end 1
+job-hunt-workflow collect --page-start 1 --page-end 1
 
 # 查看待评估岗位，再取一次评估上下文
-uv run python -m job_hunt_workflow eval pending
-uv run python -m job_hunt_workflow eval context
+job-hunt-workflow eval pending
+job-hunt-workflow eval context
 
 # 把你的判断写成 JSON 数组，从 stdin 传给 apply
-echo '[{"platform":"boss","job_id":"...","interested":true,"greeting_message":"..."}]' | uv run python -m job_hunt_workflow eval apply
+echo '[{"platform":"boss","job_id":"...","interested":true,"greeting_message":"..."}]' | job-hunt-workflow eval apply
 
 # 对有意向岗位打招呼，这是真实对外动作
-uv run python -m job_hunt_workflow deliver --limit 5
+job-hunt-workflow deliver --limit 5
 
 # 查看当前生效配置（默认值与配置文件的合成结果）
-uv run python -m job_hunt_workflow config show
+job-hunt-workflow config show
 ```
 
 ## 阶段边界
