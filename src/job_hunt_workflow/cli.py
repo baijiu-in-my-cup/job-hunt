@@ -53,7 +53,7 @@ def parse_args() -> argparse.Namespace:
     parser.add_argument(
         "--env-file",
         type=pathlib.Path,
-        help="环境变量文件，覆盖默认 .env；开发用 .env.develop 开 DEBUG",
+        help="额外环境变量文件，覆盖 .env 中的同名项；不传则只读 .env",
     )
     parser.add_argument(
         "--page-start",
