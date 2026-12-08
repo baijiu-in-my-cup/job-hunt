@@ -164,7 +164,7 @@ class DeliverCommand(ServiceCommand):
                 browser_storage_state=self.config.browser_storage_state,
                 limit=self.config.delivery.limit,
                 options=self.config.delivery,
-                event_type="boss.chat",
+                event_type="boss.deliver",
             )
         print(event)
 
@@ -188,6 +188,7 @@ class EvalCommand(ServiceCommand):
         )
 
 
+# TODO:我对eval 模块没有run 刚到一点疑惑。我想规范 输出，都使用event log的pydantic
 class EvalPendingCommand(EvalCommand):
     name = "pending"
     help = "列出待评估岗位"
@@ -268,7 +269,7 @@ def build_parser() -> argparse.ArgumentParser:
     parser = argparse.ArgumentParser(description="BOSS 岗位采集、评估与投递")
     # AI: 不给默认子命令，无参数运行只打印帮助；避免误触真实采集或投递
     subparsers = parser.add_subparsers(dest="command", required=True, metavar="命令")
-
+    # TODO:帮助我理解这里的结构，这里为什么不是(CollectCommand, DeliverCommand,EvalPendingCommand,...)啊？
     for command in (CollectCommand, DeliverCommand):
         command.register(subparsers, parents=[common])
 

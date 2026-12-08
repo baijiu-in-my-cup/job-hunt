@@ -35,7 +35,7 @@ class LLMContext:
         self.resume_dir = resume_dir
         self.jobs = jobs
 
-    def decide(self) -> dict[str, object]:
+    def to_dict(self) -> dict[str, object]:
         resume = ResumeContext(resume_dir=self.resume_dir)
         return {
             "resume": resume.to_dict(),

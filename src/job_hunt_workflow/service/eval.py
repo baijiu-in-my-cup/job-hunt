@@ -5,6 +5,8 @@ from job_hunt_workflow.database.repositories import Repositories
 from job_hunt_workflow.prompt import LLMContext
 from job_hunt_workflow.schemas import EvaluationItem, EventLog, JobEvaluation
 
+# TODO：我觉得eval 与平台与浏览器都无关，prompt 似乎需要收紧和当前模块 以更好的模式组织起来
+
 
 class EvalService:
     def __init__(self, repositories: Repositories) -> None:
@@ -24,7 +26,7 @@ class EvalService:
         # AI: 简历目录是组装上下文的输入，只有这个动作读文件，所以签名里就地给出，
         # 不让 service 实例长期持有它
         job_list = self.repositories.jobs.pending_jobs(limit, platform)
-        return LLMContext(resume_dir=resume_dir, jobs=job_list).decide()
+        return LLMContext(resume_dir=resume_dir, jobs=job_list).to_dict()
 
     def apply(self, items: list[EvaluationItem], event_type: str) -> EventLog:
         # AI: 投递阶段尚未实现，selected_resume 先留空
