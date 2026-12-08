@@ -22,7 +22,7 @@ class Command(ABC):
     help: ClassVar[str]
     # AI: help 是一行摘要，供父级命令列表显示；description 是 --help 里的长说明，默认没有
     description: ClassVar[str] = ""
-    # AI: 命令名是 eval-pending 这种平铺形式，不能直接当配置节名，所以单独声明节名；
+    # AI: 命令名是 eval-context 这种平铺形式，不能直接当配置节名，所以单独声明节名；
     # AI: 空串表示该命令没有同名配置节，它的参数全部走顶层字段
     section: ClassVar[str] = ""
 
@@ -236,21 +236,8 @@ class EvalCommand(ServiceCommand):
         )
 
 
-class EvalPendingCommand(EvalCommand):
-    name = "eval-pending"
-    help = "列出待评估岗位"
-
-    async def run(self) -> None:
-        with self.service() as service:
-            event = service.eval.pending(
-                limit=self.config.eval.limit,
-                platform=self.config.eval.platform,
-            )
-        print(event)
-
-
-class EvalContextualizeCommand(EvalCommand):
-    name = "eval-contextualize"
+class EvalContextCommand(EvalCommand):
+    name = "eval-context"
     help = "组装评估上下文"
 
     async def run(self) -> None:
@@ -270,7 +257,7 @@ class EvalApplyCommand(EvalCommand):
         "stdin 接收 JSON 数组，每个元素是一次评估结论：\n"
         "\n"
         '  {"platform": "boss",\n'
-        '   "job_id": "岗位 id，取自 eval-contextualize 输出",\n'
+        '   "job_id": "岗位 id，取自 eval-context 输出",\n'
         '   "interested": true,\n'
         '   "greeting_message": "要发送的招呼话术"}\n'
         "\n"
@@ -340,8 +327,7 @@ def build_parser() -> argparse.ArgumentParser:
         CollectCommand,
         DeliverCommand,
         StorageStateSaveCommand,
-        EvalPendingCommand,
-        EvalContextualizeCommand,
+        EvalContextCommand,
         EvalApplyCommand,
         ConfigShowCommand,
         ConfigExampleCommand,

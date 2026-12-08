@@ -18,9 +18,8 @@ job-hunt-workflow storage-state-save
 # 采集一页，页码由用户指定
 job-hunt-workflow collect --page-start 1 --page-end 1
 
-# 查看待评估岗位，再取一次评估上下文
-job-hunt-workflow eval-pending
-job-hunt-workflow eval-contextualize
+# 取一次评估上下文（简历 + 待评估岗位）
+job-hunt-workflow eval-context
 
 # 把你的判断写成 JSON 数组，从 stdin 传给 apply
 echo '[{"platform":"boss","job_id":"...","interested":true,"greeting_message":"..."}]' | job-hunt-workflow eval-apply

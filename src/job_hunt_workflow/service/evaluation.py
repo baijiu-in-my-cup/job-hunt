@@ -98,21 +98,6 @@ class EvaluationService:
     def __init__(self, repositories: Repositories) -> None:
         self.repositories = repositories
 
-    def pending(self, limit: int, platform: str) -> Trace:
-        # AI: 只读动作也产一条 Trace，让所有命令的 stdout 同构；但它不写 traces 表，
-        # 查询不是一次运行，落库只会污染运行历史
-        started_at = datetime.now()
-        job_list = self.repositories.jobs.pending_jobs(limit, platform)
-        return Trace(
-            domain="eval.pending",
-            started_at=started_at,
-            ended_at=datetime.now(),
-            data={
-                "count": len(job_list),
-                "jobs": [job.model_dump(mode="json") for job in job_list],
-            },
-        )
-
     def contextualize(
         self, limit: int, platform: str, resume_dir: pathlib.Path
     ) -> Trace:
@@ -122,7 +107,7 @@ class EvaluationService:
         job_list = self.repositories.jobs.pending_jobs(limit, platform)
         payload = LLMContext(resume_dir=resume_dir, jobs=job_list).to_dict()
         return Trace(
-            domain="eval.contextualize",
+            domain="eval.context",
             started_at=started_at,
             ended_at=datetime.now(),
             data=payload,

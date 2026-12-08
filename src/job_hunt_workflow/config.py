@@ -39,7 +39,7 @@ class EvalOptions(BaseModel):
     limit: int = Field(
         default=5,
         ge=1,
-        description="一次评估的岗位数量上限，对应 eval-contextualize",
+        description="一次评估的岗位数量上限，对应 eval-context",
     )
     platform: str = Field(
         default="",
@@ -187,7 +187,7 @@ def merge_overrides(
 
 
 def convert_cli_args_to_overrides(args: argparse.Namespace) -> dict[str, object]:
-    # AI: 配置节名由命令类声明（section），不能从命令名推——命令名是 eval-pending 这种
+    # AI: 配置节名由命令类声明（section），不能从命令名推——命令名是 eval-context 这种
     # AI: 平铺形式。Namespace 里的键分三类：本节字段归入 [section]，顶层字段
     # AI: （db、storage_state）留在顶层，其余（handler/command/section）两边都不在，直接跳过
     section_name: str = getattr(args, "section", "")
