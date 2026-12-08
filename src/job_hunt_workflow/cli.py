@@ -20,6 +20,8 @@ from job_hunt_workflow.service import JobHuntService
 class Command(ABC):
     name: ClassVar[str]
     help: ClassVar[str]
+    # AI: help 是一行摘要，供父级命令列表显示；description 是 --help 里的长说明，默认没有
+    description: ClassVar[str] = ""
 
     def __init__(self, args: argparse.Namespace, config: JobHuntConfig) -> None:
         self.args = args
@@ -39,7 +41,14 @@ class Command(ABC):
     ) -> None:
         # AI: 注册阶段只有类、没有实例（args 与 config 要等解析完才有），所以这里全用 cls；
         # 参数声明与执行放在同一个类里，新增命令只需加一个类并注册一次
-        parser = subparsers.add_parser(cls.name, parents=list(parents), help=cls.help)
+        parser = subparsers.add_parser(
+            cls.name,
+            parents=list(parents),
+            help=cls.help,
+            description=cls.description or None,
+            # AI: description 里的示例要原样保留换行，默认 formatter 会把它压成一行
+            formatter_class=argparse.RawDescriptionHelpFormatter,
+        )
         cls.add_arguments(parser)
         parser.set_defaults(handler=cls)
 
@@ -198,6 +207,16 @@ class EvalContextCommand(EvalCommand):
 class EvalApplyCommand(EvalCommand):
     name = "apply"
     help = "从 stdin 写入评估结果"
+    description = (
+        "stdin 接收 JSON 数组，每个元素是一次评估结论：\n"
+        "\n"
+        '  {"platform": "boss",\n'
+        '   "job_id": "岗位 id，取自 eval context 输出",\n'
+        '   "interested": true,\n'
+        '   "greeting_message": "要发送的招呼话术"}\n'
+        "\n"
+        "interested 为 false 表示不列入意向，greeting_message 可省略。"
+    )
 
     async def run(self) -> None:
         # AI: 评估结论由 agent 判断后经 stdin 传入，CLI 不做任何推断；
