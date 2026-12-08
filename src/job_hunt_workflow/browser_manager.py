@@ -1,4 +1,3 @@
-import asyncio
 import pathlib
 from collections.abc import AsyncGenerator
 from contextlib import asynccontextmanager
@@ -103,32 +102,3 @@ class BrowserManager:
 
         if p := getattr(self, "_p", None):
             await p.stop()
-
-
-async def test() -> None:
-
-    browser_manager = BrowserManager()
-    await browser_manager.start()
-    storage_state = pathlib.Path(
-        r"D:\human-ai-co-build-project\rpa-like\output\job-data\states\boss.json"
-    )
-    try:
-        async with browser_manager.new_browser_context(
-            storage_state=storage_state
-        ) as browser_context:
-            if browser_context.pages:
-                page = browser_context.pages[0]
-            else:
-                page = await browser_context.new_page()
-            from job_hunt_workflow.platforms.boss import BossPage
-
-            boss_page = BossPage(page=page)
-            async for data in boss_page.collect():
-                print(data)
-            await page.wait_for_timeout(20_000)
-    finally:
-        await browser_manager.stop()
-
-
-if __name__ == "__main__":
-    asyncio.run(test())
