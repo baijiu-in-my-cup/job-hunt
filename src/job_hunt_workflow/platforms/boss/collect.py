@@ -4,7 +4,6 @@ from collections.abc import AsyncIterator, Awaitable
 from urllib.parse import urlparse
 
 from pydantic import BaseModel, ConfigDict, Field, model_validator
-from rebrowser_playwright.async_api import Error as PlaywrightError
 from rebrowser_playwright.async_api import Page, Response
 from rebrowser_playwright.async_api import expect as pw_expect
 
@@ -235,27 +234,32 @@ class CollectWorker:
             return
         task = asyncio.create_task(self._snapshot(response))
         self._response_tasks.add(task)
+        # TODO:discard是什么意思？
         task.add_done_callback(self._response_tasks.discard)
 
     async def _snapshot(self, response: Response) -> None:
+        # AI: 后台任务里抛出的异常没人接收，统一转成 ResponseError 塞进队列，由 _take_response
+        # AI: 在 run() 的调用栈上抛出。只兜 Exception：CancelledError 属于 BaseException，
+        # AI: 在这里被吞掉会让 Ctrl+C 和上层取消失效
         try:
             payload = await response.json()
-        except PlaywrightError as exc:
-            await self._responses.put(
-                ResponseError(f"读取列表响应失败：{exc}", response=response)
-            )
-            return
-        if response.status != 200 or not isinstance(payload, dict):
-            await self._responses.put(ResponseError("响应异常", response=response))
-            return
-        if payload.get("code") != 0:
-            await self._responses.put(
-                ResponseError(
+            if response.status != 200 or not isinstance(payload, dict):
+                raise ResponseError("响应异常", response=response)
+            if payload.get("code") != 0:
+                raise ResponseError(
                     f"业务错误：code={payload.get('code')}", response=response
                 )
+            job_list = BossJobListResponse.model_validate(payload)
+        except ResponseError as exc:
+            await self._responses.put(exc)
+        except Exception as exc:  # noqa: BLE001
+            await self._responses.put(
+                ResponseError(
+                    f"响应处理失败：{type(exc).__name__}: {exc}", response=response
+                )
             )
-            return
-        await self._responses.put(BossJobListResponse.model_validate(payload))
+        else:
+            await self._responses.put(job_list)
 
     async def run(
         self,
@@ -279,6 +283,7 @@ class CollectWorker:
     async def _take_page(self, page_index: int) -> BossJobListResponse:
         # AI: 提前触发的响应先落队，队列非空就不再滚动，避免重复翻页
         if self._response_tasks:
+            # TODO：异常会被抛出吗？
             await asyncio.gather(*self._response_tasks)
         if self._responses.empty():
             trigger: Awaitable[object] = (
