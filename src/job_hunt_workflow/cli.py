@@ -81,10 +81,7 @@ class ServiceCommand(Command):
     def service(self) -> Generator[JobHuntService]:
         # AI: 建连与断开只在这里出现一次，命令自己的 run 只描述要做什么；
         # 上下文退出即断开，输出留在 run 里，避免连接被 print 期间占住
-        with JobHuntService(
-            database_path=self.config.db,
-            resume_dir=self.config.eval.resume_dir,
-        ) as service:
+        with JobHuntService(database_path=self.config.db) as service:
             yield service
 
 
@@ -126,7 +123,7 @@ class CollectCommand(ServiceCommand):
     async def run(self) -> None:
         with self.service() as service:
             event = await service.collect.run(
-                state=self.config.browser_storage_state,
+                browser_storage_state=self.config.browser_storage_state,
                 options=self.config.collect,
                 event_type="boss.collect",
             )
@@ -164,7 +161,7 @@ class DeliverCommand(ServiceCommand):
     async def run(self) -> None:
         with self.service() as service:
             event = await service.delivery.run(
-                state=self.config.browser_storage_state,
+                browser_storage_state=self.config.browser_storage_state,
                 limit=self.config.delivery.limit,
                 options=self.config.delivery,
                 event_type="boss.chat",
@@ -214,6 +211,7 @@ class EvalContextCommand(EvalCommand):
             result = service.eval.context(
                 limit=self.config.eval.limit,
                 platform=self.config.eval.platform,
+                resume_dir=self.config.eval.resume_dir,
             )
         # AI: 上下文同样是原始数据，显式序列化，形态与 eval pending 保持一致
         print(json.dumps(result, ensure_ascii=False, indent=2))

@@ -13,12 +13,9 @@ from job_hunt_workflow.service.eval import EvalService
 
 
 class JobHuntService:
-    def __init__(
-        self, *, database_path: pathlib.Path, resume_dir: pathlib.Path
-    ) -> None:
-        # AI: 两个入参都是 Path，关键字传参避免调用点靠顺序区分；service 只认识它真正用到的目录，
-        # 不再持有整个 workspace
-        self.resume_dir = resume_dir
+    def __init__(self, *, database_path: pathlib.Path) -> None:
+        # AI: service 只持有数据库这一类基础设施；简历目录属于 eval 的输入，
+        # 由需要它的方法在调用时给出，避免 collect/deliver 也被迫知道这个路径
         self._database = Database(URL.create("sqlite", database=str(database_path)))
         self.repositories = Repositories(self._database)
 
@@ -36,7 +33,7 @@ class JobHuntService:
 
     @cached_property
     def eval(self) -> EvalService:
-        return EvalService(repositories=self.repositories, resume_dir=self.resume_dir)
+        return EvalService(self.repositories)
 
     @cached_property
     def collect(self) -> BossCollectService:

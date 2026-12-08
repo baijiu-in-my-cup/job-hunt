@@ -7,9 +7,8 @@ from job_hunt_workflow.schemas import EvaluationItem, EventLog, JobEvaluation
 
 
 class EvalService:
-    def __init__(self, repositories: Repositories, resume_dir: pathlib.Path) -> None:
+    def __init__(self, repositories: Repositories) -> None:
         self.repositories = repositories
-        self.resume_dir = resume_dir
 
     def pending(self, limit: int, platform: str) -> dict[str, object]:
         job_list = self.repositories.jobs.pending_jobs(limit, platform)
@@ -19,9 +18,13 @@ class EvalService:
             "jobs": [job.model_dump(mode="json") for job in job_list],
         }
 
-    def context(self, limit: int, platform: str) -> dict[str, object]:
+    def context(
+        self, limit: int, platform: str, resume_dir: pathlib.Path
+    ) -> dict[str, object]:
+        # AI: 简历目录是组装上下文的输入，只有这个动作读文件，所以签名里就地给出，
+        # 不让 service 实例长期持有它
         job_list = self.repositories.jobs.pending_jobs(limit, platform)
-        return LLMContext(resume_dir=self.resume_dir, jobs=job_list).decide()
+        return LLMContext(resume_dir=resume_dir, jobs=job_list).decide()
 
     def apply(self, items: list[EvaluationItem], event_type: str) -> EventLog:
         # AI: 投递阶段尚未实现，selected_resume 先留空

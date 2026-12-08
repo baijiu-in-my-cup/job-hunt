@@ -14,7 +14,7 @@ class BossDeliveryService:
 
     async def run(
         self,
-        state: pathlib.Path,
+        browser_storage_state: pathlib.Path,
         limit: int,
         options: ChatOptions,
         event_type: str,
@@ -22,7 +22,9 @@ class BossDeliveryService:
         # AI: 浏览器生命周期属于 service，CLI 只负责展示 EventLog
         async with (
             BrowserManager() as manager,
-            manager.new_browser_context(storage_state=state) as browser_context,
+            manager.new_browser_context(
+                storage_state=browser_storage_state
+            ) as browser_context,
         ):
             page = (
                 browser_context.pages[0]

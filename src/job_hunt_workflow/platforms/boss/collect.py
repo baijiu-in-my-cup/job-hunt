@@ -14,9 +14,9 @@ from .raw_schemas import BossJobListResponse
 
 
 class CollectOptions(BaseModel):
-    cities: str = Field(
+    city: str = Field(
         default="广州",
-        description="采集城市中文名；BOSS 搜索 URL 只接受单个城市；合法值：北京/上海/广州/深圳/武汉/西安/杭州/南京/成都/重庆/东莞/佛山/珠海/中山/惠州",
+        description="采集城市中文名；合法值：北京/上海/广州/深圳/武汉/西安/杭州/南京/成都/重庆/东莞/佛山/珠海/中山/惠州",
         json_schema_extra={
             "codes": {
                 "北京": "101010100",
@@ -159,7 +159,7 @@ class CollectOptions(BaseModel):
             raise ValueError("max_card_delay_seconds 不能小于 min_card_delay_seconds")
         if self.page_end < self.page_start:
             raise ValueError("page_end 不能小于 page_start")
-        self._code_of("cities", self.cities)
+        self._code_of("city", self.city)
         if self.education:
             self._code_of("education", self.education)
         if self.industry:
@@ -175,7 +175,7 @@ class CollectOptions(BaseModel):
         # AI: 手写拼接而非 urlencode，保持与 v0 一致：逗号不转义，避免 BOSS 风控差异
         params = {
             "query": "",
-            "city": self._code_of("cities", self.cities),
+            "city": self._code_of("city", self.city),
         }
         if self.experience:
             # AI: BOSS 经验原生多选，实测 experience=104,105 时页面显示"工作经验(2)"
