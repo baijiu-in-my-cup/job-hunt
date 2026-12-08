@@ -127,26 +127,11 @@ class JobModel(MappedBase):
         default=dict,
         comment="平台原始上下文，如 BOSS securityId/lid，仅用于当前会话动作",
     )
-    action_state: Mapped[str] = mapped_column(
-        String(32),
-        nullable=False,
-        default="none",
-        comment="岗位会话状态：none 未处理，其余为 conversations.status 的取值",
-    )
-    # AI: 评估字段与岗位同表；interested 用三态区分未评估/有意向/无意向
+    # AI: 岗位只留评估结论；话术与动作状态归会话，同一事实不两处写
     interested: Mapped[bool | None] = mapped_column(
         Boolean,
         nullable=True,
         comment="是否列入意向；NULL 未评估 / 1 有意向 / 0 无意向",
-    )
-    greeting_message: Mapped[str] = mapped_column(
-        Text, nullable=False, default="", comment="列入意向时由 LLM 生成的打招呼话术"
-    )
-    selected_resume: Mapped[str] = mapped_column(
-        String(128),
-        nullable=False,
-        default="",
-        comment="阶段一选中的简历名称；51job 投递时即投递用的简历",
     )
 
 

@@ -73,7 +73,7 @@ class BossPage:
                 # AI: 会话只记阶段；已发出与此前已发出都落在 greeted，本次是否真发不落库
                 status="failed" if result.status == "failed" else "greeted",
                 # AI: 没发出去的才留着待发内容，发出去或本就发过的都清空
-                pending_message=target.greeting_message
+                pending_message=target.pending_message
                 if result.status == "failed"
                 else "",
                 error=result.error,

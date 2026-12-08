@@ -51,8 +51,5 @@ class BossDeliveryService:
         data = {"target_count": len(targets), "greeted": 0, "failed": 0}
         async for conversation in BossPage(page).chat(targets, options):
             self.repositories.conversations.save(conversation)
-            self.repositories.jobs.mark_action(
-                conversation.platform, conversation.job_id, conversation.status
-            )
             data[conversation.status] += 1
         return data

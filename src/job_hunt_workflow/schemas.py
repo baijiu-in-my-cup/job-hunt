@@ -113,7 +113,7 @@ class Trace(BaseModel):
             self.error = f"{name}: {error}" if str(error) else name
 
 
-# AI: LLM 响应只含判断所需字段；selected_resume 是写库配置，不暴露给模型
+# AI: LLM 响应只含判断与话术；用哪份简历属于投递阶段的配置，不进评估契约
 class EvaluationItem(BaseModel):
     platform: str = Field(
         description="评估所属平台，51job 或 boss；与 job_id 共同定位岗位"
@@ -125,20 +125,14 @@ class EvaluationItem(BaseModel):
     )
 
 
-class JobEvaluation(EvaluationItem):
-    selected_resume: str = Field(
-        default="",
-        description="当前使用的简历名称；投递阶段未实现，评估阶段留空",
-    )
-
-
 class DeliveryTarget(BaseModel):
+    # AI: 动作指令由 status=created 的会话派生；话术取自会话，岗位只提供页面定位信息
     platform: str = Field(description="动作所属平台，当前为 boss")
     job_id: str = Field(description="目标岗位的平台内唯一标识")
     job_url: str = Field(description="岗位详情页完整 URL，打招呼时直接导航")
     title: str = Field(description="职位名称，用于聊天页校验是否命中目标岗位")
     company_name: str = Field(description="公司名称，用于聊天页校验是否命中目标岗位")
-    greeting_message: str = Field(description="由评估结果生成的打招呼话术")
+    pending_message: str = Field(description="会话中已生成待发送的招呼话术")
 
 
 ConversationStatus = Literal[
