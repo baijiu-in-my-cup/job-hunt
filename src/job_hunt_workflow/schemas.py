@@ -161,11 +161,7 @@ class ChatResult(BaseModel):
 
 
 class Conversation(BaseModel):
-    # AI: 会话是独立实体，自带 UUID；platform + job_id 只是业务唯一键，不随岗位删除
-    id: str = Field(
-        default_factory=lambda: str(uuid.uuid7()),
-        description="UUID7 会话标识",
-    )
+    # AI: 会话是独立实体，不随岗位删除；platform + job_id 既是业务身份也是主键
     platform: str = Field(description="会话所属平台，51job 或 boss")
     job_id: str = Field(description="会话关联岗位的平台内唯一标识")
     status: ConversationStatus = Field(
