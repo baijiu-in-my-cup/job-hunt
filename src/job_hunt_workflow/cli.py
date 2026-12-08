@@ -51,17 +51,6 @@ def parse_args() -> argparse.Namespace:
         help="eval context 的阶段，默认 decide；一次输出简历与岗位",
     )
     parser.add_argument(
-        "--config",
-        type=pathlib.Path,
-        default=WORKSPACE_DIR / "input" / "job_hunt-boss.toml",
-        help="TOML 配置路径；内置默认 < 配置文件 < 命令行参数",
-    )
-    parser.add_argument(
-        "--no-config",
-        action="store_true",
-        help="不读配置文件，仅用内置默认 + 命令行参数",
-    )
-    parser.add_argument(
         "--env-file",
         type=pathlib.Path,
         help="环境变量文件，覆盖默认 .env；开发用 .env.develop 开 DEBUG",
@@ -115,11 +104,13 @@ def parse_args() -> argparse.Namespace:
 
 
 def resolve_config(args: argparse.Namespace) -> JobHuntConfig:
-    # AI: 配置文件不存在时静默用内置默认，便于新环境未复制示例也能跑
-    if args.no_config or not args.config.exists():
-        config = JobHuntConfig().with_workspace(WORKSPACE_DIR)
+    # AI: 配置文件只有一个固定位置，命令行不再提供选择入口；
+    # 文件不存在时静默用内置默认，便于新环境未复制示例也能跑
+    source = WORKSPACE_DIR / "input" / "job_hunt-boss.toml"
+    if source.exists():
+        config = load_config(source, WORKSPACE_DIR)
     else:
-        config = load_config(args.config, WORKSPACE_DIR)
+        config = JobHuntConfig().with_workspace(WORKSPACE_DIR)
 
     collect_data = config.collect.model_dump()
     if args.page_start is not None:
