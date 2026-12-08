@@ -18,6 +18,30 @@ uv tool install --editable .
 
 第二条把 `job-hunt-workflow` 装成全局命令，之后在任何目录都能直接执行。数据与配置都在 `~/.job-hunt-workflow/`，与仓库放在哪无关；editable 安装让改代码后不必重装。
 
+## 登录态
+
+程序在连上的 Chrome 里新建隔离上下文，不继承浏览器自身的 cookie，登录态来自 `~/.job-hunt-workflow/output/job-data/browser-storage-state/boss.json`。
+
+首次运行前需要这个文件。Chrome 已登录 BOSS 后，从它的默认上下文导出：
+
+```bash
+uv run python -c "
+import asyncio, pathlib
+from rebrowser_playwright.async_api import async_playwright
+
+async def main():
+    async with async_playwright() as p:
+        browser = await p.chromium.connect_over_cdp('http://127.0.0.1:9222')
+        target = pathlib.Path.home() / '.job-hunt-workflow/output/job-data/browser-storage-state/boss.json'
+        target.parent.mkdir(parents=True, exist_ok=True)
+        await browser.contexts[0].storage_state(path=target)
+
+asyncio.run(main())
+"
+```
+
+登录态过期后重复一次。文件放在别处时用 `--browser-storage-state` 指定。
+
 ## 配置
 
 配置文件 `~/.job-hunt-workflow/input/job_hunt-boss.toml`，可选；不写则全部用默认值。

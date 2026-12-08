@@ -6,8 +6,6 @@ allowed-tools: Bash(job-hunt-workflow:*)
 
 # Job Hunt Workflow
 
-命令为 `job-hunt-workflow`，由仓库的 `uv tool install --editable .` 安装，任何目录都可执行。提示 command not found 时让用户先装。
-
 ## Quick start
 
 ```bash
@@ -34,4 +32,4 @@ job-hunt-workflow config show
 - 用户说「只爬一页」就只爬一页，页码由用户显式给出。不要因为前两阶段为 0 就擅自翻页、改筛选或扩大范围。
 - 评估由你判断，`eval apply` 只负责把你给出的结论写进数据库，不替你推断。
 - `deliver` 会真实给对方发消息，属于不可撤回的对外动作。执行前跟用户确认这次要投几个。
-- 登录态失效时提示用户重新保存，不要继续采集或投递。
+- 登录态失效时不要继续采集或投递，先提示用户。
