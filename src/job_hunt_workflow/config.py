@@ -11,9 +11,21 @@ from pydantic.fields import FieldInfo
 from job_hunt_workflow.platforms.boss import ChatOptions
 from job_hunt_workflow.platforms.boss.collect import CollectOptions
 
-WORKSPACE_DIR = pathlib.Path(__file__).resolve().parents[2]
-if _WORKSPACE_DIR := os.environ.get("WORKSPACE_DIR"):
-    WORKSPACE_DIR = pathlib.Path(_WORKSPACE_DIR).resolve()
+
+def _resolve_workspace() -> pathlib.Path:
+    # AI: 环境变量优先（.env 已由包 __init__ 提前加载）；否则从包位置向上找 pyproject.toml。
+    # AI: 不用固定的 parents[N]，避免非 editable 安装时把工作区锚到 site-packages 上
+    if env := os.environ.get("WORKSPACE_DIR"):
+        return pathlib.Path(env).resolve()
+    for parent in pathlib.Path(__file__).resolve().parents:
+        if (parent / "pyproject.toml").is_file():
+            return parent
+    raise RuntimeError(
+        "无法定位工作区：未找到 pyproject.toml，请设置 WORKSPACE_DIR 环境变量"
+    )
+
+
+WORKSPACE_DIR = _resolve_workspace()
 CONFIG_TOML_PATH = WORKSPACE_DIR / "input/job_hunt-boss.toml"
 
 
