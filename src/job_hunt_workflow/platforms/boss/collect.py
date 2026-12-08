@@ -235,7 +235,8 @@ class CollectWorker:
             return
         task = asyncio.create_task(self._snapshot(response))
         self._response_tasks.add(task)
-        # TODO:discard是什么意思？
+        # AI: 持有任务引用防止未完成就被 GC 回收；完成后移除，集合只保留仍在跑的。
+        # AI: 用 discard 而非 remove——回调可能重复触发，缺元素时不应报错
         task.add_done_callback(self._response_tasks.discard)
 
     async def _snapshot(self, response: Response) -> None:
@@ -291,7 +292,8 @@ class CollectWorker:
     async def _take_page(self, page_index: int) -> BossJobListResponse:
         # AI: 提前触发的响应先落队，队列非空就不再滚动，避免重复翻页
         if self._response_tasks:
-            # TODO：异常会被抛出吗？
+            # AI: 正常流程要抛出——快照任务失败说明这一页拿不到，继续翻页没有意义。
+            # AI: 不加 return_exceptions，与 finally 里的清理路径刻意不同
             await asyncio.gather(*self._response_tasks)
         if self._responses.empty():
             trigger: Awaitable[object] = (
