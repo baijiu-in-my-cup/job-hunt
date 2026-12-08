@@ -5,14 +5,15 @@ import os
 import pathlib
 import sys
 from abc import ABC, abstractmethod
-from collections.abc import Sequence
+from collections.abc import Generator, Sequence
+from contextlib import contextmanager
 
 from dotenv import load_dotenv
 from loguru import logger
 from pydantic import TypeAdapter
 
 from job_hunt_workflow.config import WORKSPACE_DIR, JobHuntOptions
-from job_hunt_workflow.schemas import EvaluationItem, EventLog
+from job_hunt_workflow.schemas import EvaluationItem
 from job_hunt_workflow.service import JobHuntService
 
 # AI: dest 用 section__field 约定，命令行参数与 TOML 键因此一一对应，新增参数不需要再登记映射表；
@@ -76,23 +77,15 @@ class Command(ABC):
 
 
 class ServiceCommand(Command):
-    # AI: run 是脚手架（建资源、输出、释放），handle 是业务：run 管整条命令，handle 只管拿到 service 之后那一步
-    @abstractmethod
-    async def handle(self, service: JobHuntService) -> dict[str, object] | EventLog: ...
-
-    async def run(self) -> None:
-        # AI: 建连与断开由 JobHuntService 的上下文承担，这里只划定作用域；先断开再输出
+    @contextmanager
+    def service(self) -> Generator[JobHuntService]:
+        # AI: 建连与断开只在这里出现一次，命令自己的 run 只描述要做什么；
+        # 上下文退出即断开，输出留在 run 里，避免连接被 print 期间占住
         with JobHuntService(
             database_path=self.config.db,
             resume_dir=self.config.eval.resume_dir,
         ) as service:
-            result = await self.handle(service)
-        # AI: EventLog 自带 JSON 形态，dict 走 json.dumps，两者输出给 agent 的形态一致
-        print(
-            result
-            if isinstance(result, EventLog)
-            else json.dumps(result, ensure_ascii=False, indent=2)
-        )
+            yield service
 
 
 class CollectCommand(ServiceCommand):
@@ -130,12 +123,14 @@ class CollectCommand(ServiceCommand):
             help="导航与滚动前最大等待秒数，覆盖配置",
         )
 
-    async def handle(self, service: JobHuntService) -> EventLog:
-        return await service.collect.run(
-            state=self.config.browser_storage_state,
-            options=self.config.collect,
-            event_type="boss.collect",
-        )
+    async def run(self) -> None:
+        with self.service() as service:
+            event = await service.collect.run(
+                state=self.config.browser_storage_state,
+                options=self.config.collect,
+                event_type="boss.collect",
+            )
+        print(event)
 
 
 class DeliverCommand(ServiceCommand):
@@ -166,17 +161,19 @@ class DeliverCommand(ServiceCommand):
             help="打招呼之间最大等待秒数，覆盖配置",
         )
 
-    async def handle(self, service: JobHuntService) -> EventLog:
-        return await service.delivery.run(
-            state=self.config.browser_storage_state,
-            limit=self.config.delivery.limit,
-            options=self.config.delivery,
-            event_type="boss.chat",
-        )
+    async def run(self) -> None:
+        with self.service() as service:
+            event = await service.delivery.run(
+                state=self.config.browser_storage_state,
+                limit=self.config.delivery.limit,
+                options=self.config.delivery,
+                event_type="boss.chat",
+            )
+        print(event)
 
 
 class EvalCommand(ServiceCommand):
-    # AI: 三个 eval 动作参数集完全相同，差异只在 handle，所以参数声明放在这一层
+    # AI: 三个 eval 动作参数集完全相同，差异只在各自的 run，所以参数声明放在这一层
     @classmethod
     def add_arguments(cls, parser: argparse.ArgumentParser) -> None:
         parser.add_argument(
@@ -198,32 +195,41 @@ class EvalPendingCommand(EvalCommand):
     name = "pending"
     help = "列出待评估岗位"
 
-    async def handle(self, service: JobHuntService) -> dict[str, object]:
-        return service.eval.pending(
-            limit=self.config.eval.limit,
-            platform=self.config.eval.platform,
-        )
+    async def run(self) -> None:
+        with self.service() as service:
+            result = service.eval.pending(
+                limit=self.config.eval.limit,
+                platform=self.config.eval.platform,
+            )
+        # AI: 查询结果是原始数据，没有 EventLog 的 JSON 形态，显式序列化保证输出可被 agent 解析
+        print(json.dumps(result, ensure_ascii=False, indent=2))
 
 
 class EvalContextCommand(EvalCommand):
     name = "context"
     help = "组装评估上下文"
 
-    async def handle(self, service: JobHuntService) -> dict[str, object]:
-        return service.eval.context(
-            limit=self.config.eval.limit,
-            platform=self.config.eval.platform,
-        )
+    async def run(self) -> None:
+        with self.service() as service:
+            result = service.eval.context(
+                limit=self.config.eval.limit,
+                platform=self.config.eval.platform,
+            )
+        # AI: 上下文同样是原始数据，显式序列化，形态与 eval pending 保持一致
+        print(json.dumps(result, ensure_ascii=False, indent=2))
 
 
 class EvalApplyCommand(EvalCommand):
     name = "apply"
     help = "从 stdin 写入评估结果"
 
-    async def handle(self, service: JobHuntService) -> EventLog:
-        # AI: 评估结论由 agent 判断后经 stdin 传入，CLI 不做任何推断
+    async def run(self) -> None:
+        # AI: 评估结论由 agent 判断后经 stdin 传入，CLI 不做任何推断；
+        # 先读完 stdin 再建连，避免数据库连接在等待输入期间被占住
         items = TypeAdapter(list[EvaluationItem]).validate_json(sys.stdin.read())
-        return service.eval.apply(items=items, event_type="boss.eval")
+        with self.service() as service:
+            event = service.eval.apply(items=items, event_type="boss.eval")
+        print(event)
 
 
 class ConfigShowCommand(Command):
