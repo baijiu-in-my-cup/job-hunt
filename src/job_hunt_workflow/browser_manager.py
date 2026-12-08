@@ -23,13 +23,13 @@ class BrowserManager:
 
     def __init__(
         self,
-        endpoint_url: str = "http://127.0.0.1:9222",
-        pw_expect_timeout_ms: float = 15_000,
+        cdp_endpoint_url: str = "http://127.0.0.1:9222",
+        pw_expect_timeout: float = 15_000,
         slow_mo: float | None = 2_000,
     ) -> None:
-        self.endpoint_url = endpoint_url
+        self.cdp_endpoint_url = cdp_endpoint_url
         self.slow_mo = slow_mo
-        self.pw_expect_timeout_ms = pw_expect_timeout_ms
+        self.pw_expect_timeout = pw_expect_timeout
 
     @asynccontextmanager
     async def new_browser_context(
@@ -72,9 +72,9 @@ class BrowserManager:
         try:
             self._p = await async_playwright().start()
             self._browser = await self._p.chromium.connect_over_cdp(
-                endpoint_url=self.endpoint_url, slow_mo=self.slow_mo
+                endpoint_url=self.cdp_endpoint_url, slow_mo=self.slow_mo
             )
-            pw_expect.set_options(timeout=self.pw_expect_timeout_ms)
+            pw_expect.set_options(timeout=self.pw_expect_timeout)
         except Exception:
             try:
                 await self.__aexit__()
