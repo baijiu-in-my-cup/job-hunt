@@ -1,4 +1,5 @@
 import argparse
+import json
 import os
 import pathlib
 import tomllib
@@ -127,44 +128,42 @@ EXAMPLE_HEADER = """\
 
 
 def _format_default(value: object) -> str:
-    # AI: 路径默认值是本机绝对路径，落在工作区内才转相对，避免示例写死本机目录
-    if isinstance(value, bool):
-        return "true" if value else "false"
+    # AI: 路径默认值是本机绝对路径，落在工作区内才转相对，避免示例写死本机目录；
+    # AI: 其余类型（str/int/float/bool/list）交给 json，转义与字面量都不用手写
     if isinstance(value, pathlib.Path):
-        if value.is_relative_to(WORKSPACE_DIR):
-            value = value.relative_to(WORKSPACE_DIR)
-        return f'"{value.as_posix()}"'
-    if isinstance(value, str):
-        return f'"{value}"'
-    if isinstance(value, list):
-        return "[" + ", ".join(_format_default(item) for item in value) + "]"
-    return str(value)
+        relative = (
+            value.relative_to(WORKSPACE_DIR)
+            if value.is_relative_to(WORKSPACE_DIR)
+            else value
+        )
+        return json.dumps(relative.as_posix(), ensure_ascii=False)
+    return json.dumps(value, ensure_ascii=False)
 
 
-def _render_field(name: str, field: FieldInfo) -> list[str]:
-    lines = [f"# {field.description}"] if field.description else []
-    default = field.get_default(call_default_factory=True)
-    lines.append(f"# {name} = {_format_default(default)}")
-    return lines
+def _field_lines(name: str, field: FieldInfo) -> list[str]:
+    default = _format_default(field.get_default(call_default_factory=True))
+    note = [f"# {field.description}"] if field.description else []
+    return [*note, f"# {name} = {default}"]
 
 
 def render_example_toml() -> str:
-    # AI: 示例配置是生成物，键名、默认值、合法值都只有模型字段这一份真源，不会再与代码漂移
-    lines = [EXAMPLE_HEADER]
-    sections: list[tuple[str, str, dict[str, FieldInfo]]] = []
+    # AI: 哪些字段是节由 section_fields 判定，与 CLI 参数归属共用同一套定义；
+    # AI: 顶层字段先整体输出、节后输出，与两者在 model_fields 中的相对顺序无关
+    top: list[str] = []
+    sections: list[list[str]] = []
     for name, field in JobHuntConfig.model_fields.items():
-        annotation = field.annotation
-        if isinstance(annotation, type) and issubclass(annotation, BaseModel):
-            sections.append((name, field.description or "", annotation.model_fields))
-            continue
-        lines.append("")
-        lines.extend(_render_field(name, field))
-    for name, description, fields in sections:
-        lines.extend(["", "# " + "=" * 60, f"# {description}", f"[{name}]", ""])
-        for key, field in fields.items():
-            lines.extend(_render_field(key, field))
-            lines.append("")
-    return "\n".join(lines) + "\n"
+        fields = JobHuntConfig.section_fields(name)
+        if fields:
+            block = ["", "# " + "=" * 60, f"# {field.description or ''}", f"[{name}]"]
+            for key, item in fields.items():
+                block.extend(["", *_field_lines(key, item)])
+            sections.append(block)
+        else:
+            top.extend(["", *_field_lines(name, field)])
+    blocks = [EXAMPLE_HEADER, *top]
+    for block in sections:
+        blocks.extend(block)
+    return "\n".join(blocks) + "\n"
 
 
 def merge_overrides(
