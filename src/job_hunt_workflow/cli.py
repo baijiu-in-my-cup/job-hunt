@@ -20,8 +20,6 @@ from job_hunt_workflow.service import JobHuntService
 class Command(ABC):
     name: ClassVar[str]
     help: ClassVar[str]
-    # AI: 本命令的参数归属哪个配置节，由类自己声明；没有节级参数的命令保持 None
-    config_section: ClassVar[str | None] = None
 
     def __init__(self, args: argparse.Namespace, config: JobHuntConfig) -> None:
         self.args = args
@@ -63,7 +61,6 @@ class ServiceCommand(Command):
 class CollectCommand(ServiceCommand):
     name = "collect"
     help = "采集岗位"
-    config_section = "collect"
 
     @classmethod
     def add_arguments(cls, parser: argparse.ArgumentParser) -> None:
@@ -112,7 +109,6 @@ class CollectCommand(ServiceCommand):
 class DeliverCommand(ServiceCommand):
     name = "deliver"
     help = "对意向岗位打招呼"
-    config_section = "delivery"
 
     @classmethod
     def add_arguments(cls, parser: argparse.ArgumentParser) -> None:
@@ -145,15 +141,13 @@ class DeliverCommand(ServiceCommand):
         with self.service() as service:
             event = await service.delivery.run(
                 browser_storage_state=self.config.browser_storage_state,
-                limit=self.config.delivery.limit,
-                options=self.config.delivery,
+                limit=self.config.deliver.limit,
+                options=self.config.deliver,
             )
         print(event)
 
 
 class EvalCommand(ServiceCommand):
-    config_section = "eval"
-
     # AI: 三个 eval 动作参数集完全相同，差异只在各自的 run，所以参数声明放在这一层
     @classmethod
     def add_arguments(cls, parser: argparse.ArgumentParser) -> None:
@@ -283,7 +277,7 @@ def run_cli() -> None:
         load_dotenv(args.env_file, override=True)
     logger.remove()
     logger.add(sys.stderr, level=os.environ.get("LOG_LEVEL", "INFO"))
-    config = JobHuntConfig.build(cli_args=args, section=args.handler.config_section)
+    config = JobHuntConfig.build(cli_args=args)
     command: type[Command] = args.handler
     asyncio.run(command(args, config).run())
 

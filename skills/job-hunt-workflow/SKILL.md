@@ -86,7 +86,7 @@ uv run python -m job_hunt_workflow config show
 | `--db` / `--browser-storage-state` | 全部 | 数据库与浏览器登录态（storage state）路径 |
 | `--env-file` | 全部 | 额外环境变量文件，覆盖 `.env` 中的同名项 |
 
-参数名与配置字段同名，归属由所在命令决定：`collect` 的参数写进 `[collect]`，`deliver` 的写进 `[delivery]`，`eval` 的写进 `[eval]`。因此 `--limit` 在 `deliver` 下是投递上限、在 `eval` 下是评估上限，互不影响。
+参数名与配置字段同名，归属由所在命令决定：`collect` 的参数写进 `[collect]`，`deliver` 的写进 `[deliver]`，`eval` 的写进 `[eval]`。因此 `--limit` 在 `deliver` 下是投递上限、在 `eval` 下是评估上限，互不影响。
 
 筛选条件（城市、学历、行业、公司规模、经验）只在 TOML 里设置，合法值见 `skills/job-hunt-workflow/job_hunt-boss.example.toml` 注释；命令行只覆盖页码、数量、路径与间隔等运行参数。
 

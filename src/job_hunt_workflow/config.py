@@ -39,7 +39,7 @@ class EvalOptions(BaseModel):
     )
 
 
-class DeliveryOptions(ChatOptions):
+class DeliverOptions(ChatOptions):
     model_config = ConfigDict(extra="forbid")
 
     limit: int = Field(
@@ -69,8 +69,8 @@ class JobHuntConfig(BaseModel):
         default_factory=EvalOptions,
         description="评估批量参数",
     )
-    delivery: DeliveryOptions = Field(
-        default_factory=DeliveryOptions,
+    deliver: DeliverOptions = Field(
+        default_factory=DeliverOptions,
         description="投递批量与打招呼间隔参数",
     )
 
@@ -80,7 +80,6 @@ class JobHuntConfig(BaseModel):
         *,
         toml_path: pathlib.Path | None = CONFIG_TOML_PATH,
         cli_args: argparse.Namespace | None = None,
-        section: str | None = None,
     ) -> Self:
         # AI: TOML 与命令行在此合成一份 mapping，单次 model_validate 构造；
         # 配置文件缺失不报错，直接落到模型默认值，便于新环境未复制示例也能跑
@@ -89,7 +88,7 @@ class JobHuntConfig(BaseModel):
             # AI: 用文本读再 loads，二进制模式下不能带 encoding，这里要确保按 UTF-8 解析
             data = tomllib.loads(toml_path.read_text(encoding="utf-8"))
         if cli_args is not None:
-            overrides = convert_cli_args_to_overrides(cli_args, section)
+            overrides = convert_cli_args_to_overrides(cli_args)
             data = merge_overrides(data, overrides)
         return cls.model_validate(data)
 
@@ -121,11 +120,11 @@ _SECTION_MODELS: dict[str, type[BaseModel]] = {
 _ROOT_FIELDS = frozenset(JobHuntConfig.model_fields) - frozenset(_SECTION_MODELS)
 
 
-def convert_cli_args_to_overrides(
-    args: argparse.Namespace, section: str | None
-) -> dict[str, object]:
-    # AI: 参数名即字段名，归属由命令类声明的 config_section 决定，不需要把结构写进 dest；
-    # 不在模型字段里的 dest（handler/command/action/env_file）天然被跳过
+def convert_cli_args_to_overrides(args: argparse.Namespace) -> dict[str, object]:
+    # AI: 命令名与配置节同名（collect / deliver / eval），归属直接由解析结果里的 command 给出；
+    # config 这类没有节级参数的命令不在节模型里，落到 None，只有根级参数生效
+    command = getattr(args, "command", None)
+    section = command if command in _SECTION_MODELS else None
     section_fields = _SECTION_MODELS[section].model_fields if section else {}
     overrides: dict[str, object] = {}
     fields: dict[str, object] = {}
