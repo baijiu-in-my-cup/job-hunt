@@ -36,7 +36,7 @@ class BossDeliveryService:
                     if browser_context.pages
                     else await browser_context.new_page()
                 )
-                await self._run(page, limit, options, trace.data)
+                trace.data.update(await self._run(page, limit, options))
         except BaseException as exc:
             # AI: 补完记录再原样抛出，避免库里只剩 ended_at 为空的半成品
             trace.end(exc)
@@ -48,26 +48,22 @@ class BossDeliveryService:
         return trace
 
     async def _run(
-        self,
-        page: Page,
-        limit: int,
-        options: ChatOptions,
-        data: dict[str, object],
-    ) -> None:
-        # AI: 只接收 trace.data 而不是 Trace——业务循环只需要一个写计数的地方
+        self, page: Page, limit: int, options: ChatOptions
+    ) -> dict[str, int]:
+        # AI: _run 的返回值就是 trace.data 的内容
         targets = self.repositories.jobs.pending_delivery(limit, "boss")
-        data["target_count"] = len(targets)
-
         # AI: 计数取自 action_status 而非 status——status 把 succeeded 与 already_done
         # 都压成 greeted，从它反推会丢掉"本次是否真的发出"
-        counts: dict[str, int] = {"succeeded": 0, "already_done": 0, "failed": 0}
-        try:
-            async for conversation in BossPage(page).chat(targets, options):
-                self.repositories.conversations.save(conversation)
-                self.repositories.jobs.mark_action(
-                    conversation.platform, conversation.job_id, conversation.status
-                )
-                counts[conversation.action_status] += 1
-        finally:
-            # AI: 计数在成功与失败时都要留下，异常继续向上抛给 run 收尾
-            data.update(counts)
+        data = {
+            "target_count": len(targets),
+            "succeeded": 0,
+            "already_done": 0,
+            "failed": 0,
+        }
+        async for conversation in BossPage(page).chat(targets, options):
+            self.repositories.conversations.save(conversation)
+            self.repositories.jobs.mark_action(
+                conversation.platform, conversation.job_id, conversation.status
+            )
+            data[conversation.action_status] += 1
+        return data
