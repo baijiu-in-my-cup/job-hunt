@@ -109,31 +109,30 @@ def merge_overrides(
     return merged
 
 
-# AI: 模型字段分两类——BaseModel 类型的是配置节，其余是根级标量（db、browser_storage_state）。
-# 这份派生替代了手写白名单：新增一节或一个根级字段，分类自动跟上
+# AI: 模型字段分两类——BaseModel 类型的是配置节，其余是根级标量（db、browser_storage_state）
 _SECTION_MODELS: dict[str, type[BaseModel]] = {
     name: annotation
     for name, field in JobHuntConfig.model_fields.items()
     if isinstance(annotation := field.annotation, type)
     and issubclass(annotation, BaseModel)
 }
-_ROOT_FIELDS = frozenset(JobHuntConfig.model_fields) - frozenset(_SECTION_MODELS)
 
 
 def convert_cli_args_to_overrides(args: argparse.Namespace) -> dict[str, object]:
-    # AI: 命令名与配置节同名（collect / deliver / eval），归属直接由解析结果里的 command 给出；
-    # config 这类没有节级参数的命令不在节模型里，落到 None，只有根级参数生效
+    # AI: 命令名即配置节名。Namespace 里的键分三类：本节字段归入 [命令名]，顶层字段
+    # （db、browser_storage_state）留在顶层，其余（handler/command/action/env_file）
+    # 两边都不在，直接跳过
     command = getattr(args, "command", None)
-    section = command if command in _SECTION_MODELS else None
-    section_fields = _SECTION_MODELS[section].model_fields if section else {}
+    model = _SECTION_MODELS.get(command)
+    fields = model.model_fields if model else {}
     overrides: dict[str, object] = {}
-    fields: dict[str, object] = {}
+    section: dict[str, object] = {}
     for dest, value in vars(args).items():
         # AI: 配置项统一用 SUPPRESS 作默认值，未给出就不在 Namespace 里，不需要判空
-        if dest in _ROOT_FIELDS:
+        if dest in fields:
+            section[dest] = value
+        elif dest in JobHuntConfig.model_fields:
             overrides[dest] = value
-        elif dest in section_fields:
-            fields[dest] = value
-    if section is not None and fields:
-        overrides[section] = fields
+    if section and command is not None:
+        overrides[command] = section
     return overrides
