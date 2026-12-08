@@ -116,10 +116,60 @@ class JobHuntConfig(BaseModel):
         return {}
 
 
+EXAMPLE_HEADER = """\
+# BOSS 岗位采集与投递配置（TOML）
+#
+# 本文件由 `python -m job_hunt_workflow config example` 从模型字段生成，请勿手工维护。
+# 未取消注释的键一律不生效，等同于没有这一行；默认值只存在于模型字段里。
+#
+# 用法：写入 {WORKSPACE_DIR}/input/job_hunt-boss.toml，只取消注释你确实要改的项。
+# 生效顺序：模型默认值 < input/job_hunt-boss.toml < 命令行参数"""
+
+
+def _format_default(value: object) -> str:
+    # AI: 路径默认值是本机绝对路径，落在工作区内才转相对，避免示例写死本机目录
+    if isinstance(value, bool):
+        return "true" if value else "false"
+    if isinstance(value, pathlib.Path):
+        if value.is_relative_to(WORKSPACE_DIR):
+            value = value.relative_to(WORKSPACE_DIR)
+        return f'"{value.as_posix()}"'
+    if isinstance(value, str):
+        return f'"{value}"'
+    if isinstance(value, list):
+        return "[" + ", ".join(_format_default(item) for item in value) + "]"
+    return str(value)
+
+
+def _render_field(name: str, field: FieldInfo) -> list[str]:
+    lines = [f"# {field.description}"] if field.description else []
+    default = field.get_default(call_default_factory=True)
+    lines.append(f"# {name} = {_format_default(default)}")
+    return lines
+
+
+def render_example_toml() -> str:
+    # AI: 示例配置是生成物，键名、默认值、合法值都只有模型字段这一份真源，不会再与代码漂移
+    lines = [EXAMPLE_HEADER]
+    sections: list[tuple[str, str, dict[str, FieldInfo]]] = []
+    for name, field in JobHuntConfig.model_fields.items():
+        annotation = field.annotation
+        if isinstance(annotation, type) and issubclass(annotation, BaseModel):
+            sections.append((name, field.description or "", annotation.model_fields))
+            continue
+        lines.append("")
+        lines.extend(_render_field(name, field))
+    for name, description, fields in sections:
+        lines.extend(["", "# " + "=" * 60, f"# {description}", f"[{name}]", ""])
+        for key, field in fields.items():
+            lines.extend(_render_field(key, field))
+            lines.append("")
+    return "\n".join(lines) + "\n"
+
+
 def merge_overrides(
     base: dict[str, object], overrides: dict[str, object]
 ) -> dict[str, object]:
-
     merged = dict(base)
     for key, value in overrides.items():
         if isinstance(value, dict):

@@ -12,7 +12,7 @@ from dotenv import load_dotenv
 from loguru import logger
 from pydantic import TypeAdapter
 
-from job_hunt_workflow.config import JobHuntConfig
+from job_hunt_workflow.config import JobHuntConfig, render_example_toml
 from job_hunt_workflow.schemas import EvaluationItem
 from job_hunt_workflow.service import JobHuntService
 
@@ -217,6 +217,14 @@ class ConfigShowCommand(Command):
         print(self.config.model_dump_json(indent=2))
 
 
+class ConfigExampleCommand(Command):
+    name = "example"
+    help = "打印示例配置（由模型字段生成）"
+
+    async def run(self) -> None:
+        print(render_example_toml())
+
+
 def build_parser() -> argparse.ArgumentParser:
     # AI: 环境文件与两个根级路径字段对所有命令都生效，做成各叶子命令共用的父解析器；
     # 中间层不加参数，避免同一选项在两级定义时谁覆盖谁不明确
@@ -264,7 +272,7 @@ def build_parser() -> argparse.ArgumentParser:
     config_actions = config_parser.add_subparsers(
         dest="action", required=True, metavar="动作"
     )
-    for command in (ConfigShowCommand,):
+    for command in (ConfigShowCommand, ConfigExampleCommand):
         command.register(config_actions, parents=[common])
 
     return parser
