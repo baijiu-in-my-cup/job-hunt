@@ -17,6 +17,7 @@ class BossCollectService:
     async def run(
         self,
         storage_state: pathlib.Path,
+        cdp_endpoint_url: str,
         options: CollectOptions,
     ) -> Trace:
         trace = Trace(
@@ -28,7 +29,7 @@ class BossCollectService:
 
         try:
             async with (
-                BrowserManager() as manager,
+                BrowserManager(cdp_endpoint_url=cdp_endpoint_url) as manager,
                 manager.new_browser_context(
                     storage_state=storage_state
                 ) as browser_context,

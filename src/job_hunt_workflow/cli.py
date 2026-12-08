@@ -11,7 +11,7 @@ from typing import ClassVar
 from loguru import logger
 from pydantic import TypeAdapter
 
-from job_hunt_workflow.browser_manager import BrowserManager
+from job_hunt_workflow.browser_manager import BrowserError, BrowserManager
 from job_hunt_workflow.config import JobHuntConfig, render_example_toml
 from job_hunt_workflow.schemas import EvaluationItem
 from job_hunt_workflow.service import JobHuntService
@@ -114,6 +114,7 @@ class CollectCommand(ServiceCommand):
         with self.service() as service:
             event = await service.collect.run(
                 storage_state=self.config.storage_state,
+                cdp_endpoint_url=self.config.cdp_endpoint_url,
                 options=self.config.collect,
             )
         print(event)
@@ -155,10 +156,47 @@ class DeliverCommand(ServiceCommand):
         with self.service() as service:
             event = await service.delivery.run(
                 storage_state=self.config.storage_state,
+                cdp_endpoint_url=self.config.cdp_endpoint_url,
                 limit=self.config.deliver.limit,
                 options=self.config.deliver,
             )
         print(event)
+
+
+class BrowserOpenCommand(Command):
+    name = "browser-open"
+    help = "启动本机 Chrome 并开启调试端口"
+
+    @classmethod
+    def add_arguments(cls, parser: argparse.ArgumentParser) -> None:
+        parser.add_argument(
+            "--user-data-dir",
+            type=pathlib.Path,
+            dest="user_data_dir",
+            default=argparse.SUPPRESS,
+            metavar="DIR",
+            help="Chrome 用户目录，覆盖配置；必须是独立目录，用默认目录时调试端口不生效",
+        )
+
+    async def run(self) -> None:
+        manager = BrowserManager(
+            cdp_endpoint_url=self.config.cdp_endpoint_url,
+            user_data_dir=self.config.user_data_dir,
+        )
+        if manager.open_browser():
+            print(
+                f"已启动 {self.config.cdp_endpoint_url}，用户目录 {self.config.user_data_dir}"
+            )
+
+
+class BrowserCloseCommand(Command):
+    name = "browser-close"
+    help = "关闭调试端口上的 Chrome"
+
+    async def run(self) -> None:
+        manager = BrowserManager(cdp_endpoint_url=self.config.cdp_endpoint_url)
+        await manager.close_browser()
+        print(f"已关闭 {self.config.cdp_endpoint_url}")
 
 
 class StorageStateSaveCommand(Command):
@@ -168,7 +206,9 @@ class StorageStateSaveCommand(Command):
     async def run(self) -> None:
         # AI: 只导出登录态、不碰数据库，所以不继承 ServiceCommand；
         # AI: 写到哪里由 config.storage_state 决定，公共参数 --storage-state 可覆盖
-        async with BrowserManager() as manager:
+        async with BrowserManager(
+            cdp_endpoint_url=self.config.cdp_endpoint_url
+        ) as manager:
             await manager.save_storage_state(path=self.config.storage_state)
         print(self.config.storage_state)
 
@@ -283,11 +323,20 @@ def build_parser() -> argparse.ArgumentParser:
         metavar="PATH",
         help="登录态 JSON 路径，覆盖配置；storage-state-save 用它决定写到哪里",
     )
+    common.add_argument(
+        "--cdp",
+        dest="cdp_endpoint_url",
+        default=argparse.SUPPRESS,
+        metavar="URL",
+        help="Chrome 调试端点，覆盖配置；browser-open 从它的端口决定开哪个端口",
+    )
 
     parser = argparse.ArgumentParser(description="BOSS 岗位采集、评估与投递")
     # AI: 不给默认子命令，无参数运行只打印帮助；避免误触真实采集或投递
     subparsers = parser.add_subparsers(dest="command", required=True, metavar="命令")
     for command in (
+        BrowserOpenCommand,
+        BrowserCloseCommand,
         CollectCommand,
         DeliverCommand,
         StorageStateSaveCommand,
@@ -308,4 +357,10 @@ def run_cli() -> None:
     logger.add(sys.stderr, level=os.environ.get("LOG_LEVEL", "INFO"))
     config = JobHuntConfig.build(cli_args=args)
     command: type[Command] = args.handler
-    asyncio.run(command(args, config).run())
+    try:
+        asyncio.run(command(args, config).run())
+    except BrowserError as exc:
+        # AI: browser-open / browser-close 的失败是用户可修正的，只打一行到 stderr，
+        # AI: 不走 logger（LOG_LEVEL 会把它吞掉），也不甩 traceback
+        print(f"错误：{exc}", file=sys.stderr)
+        raise SystemExit(1) from None

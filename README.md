@@ -5,13 +5,20 @@ BOSS 直聘岗位采集、AI 评估与打招呼投递。程序负责浏览器操
 ## 前置条件
 
 - Python 3.15 及以上，依赖用 [uv](https://docs.astral.sh/uv/) 管理
-- 本机 Chrome 以远程调试模式启动并已登录 BOSS 直聘，默认端口 `9222`
+- 本机已安装 Chrome
 
-程序通过 CDP 连接这个 Chrome，不自己启动浏览器。Chrome 136 起用默认用户目录时调试端口不生效，必须指定独立目录：
+## 浏览器
+
+程序通过 CDP 连接 Chrome，默认端点 `http://127.0.0.1:9222`。
 
 ```bash
-chrome.exe --remote-debugging-port=9222 --user-data-dir=<独立目录>
+job-hunt-workflow browser-open    # 用工作区下的 browser-profile/ 启动 Chrome
+job-hunt-workflow browser-close   # 关闭调试端点上的 Chrome
 ```
+
+Chrome 136 起用默认用户目录时调试端口不生效，所以 `browser-open` 必须给独立目录，默认是工作区下的 `browser-profile/`，可用 `--user-data-dir` 改；端口取自 `--cdp` 的端口部分。这个 Chrome 首次启动后需要手动登录一次 BOSS。
+
+端点已经有浏览器时 `browser-open` 不启动第二个，直接退出。所以自己用 `--remote-debugging-port` 起过 Chrome 的话，跳过 `browser-open` 即可，后面的命令连的都是这个 Chrome。
 
 ## 安装
 
@@ -33,15 +40,15 @@ uv tool install --editable .
 
 ## 登录态
 
-程序在连上的 Chrome 里新建隔离上下文，不继承浏览器自身的 cookie，登录态来自工作区下的 `browser-storage-state/boss.json`。
+采集与投递在连上的 Chrome 里新建隔离上下文，不继承浏览器自身的 cookie，登录态来自工作区下的 `browser-storage-state/boss.json`。
 
-首次运行前需要这个文件。Chrome 已登录 BOSS 后执行：
+首次运行前需要这个文件。在已登录 BOSS 的 Chrome 上执行：
 
 ```bash
 job-hunt-workflow storage-state-save
 ```
 
-它连上 9222，把默认上下文的 cookie 写到上面那个路径，并打印实际写入位置。登录态过期后重新执行一次即可；文件放在别处时可用 `--storage-state` 指定。
+它连上 9222，把那个 Chrome 默认上下文的 cookie 写到上面那个路径，并打印实际写入位置。登录态过期后重新执行一次即可；文件放在别处时可用 `--storage-state` 指定。
 
 ## 配置
 

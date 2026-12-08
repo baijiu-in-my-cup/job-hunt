@@ -9,7 +9,10 @@ allowed-tools: Bash(job-hunt-workflow:*)
 ## Quick start
 
 ```bash
-# 登录态过期后重新导出（Chrome 需已登录 BOSS）
+# 用工作区下的 browser-profile/ 启动 Chrome，首次需要手动登录 BOSS
+job-hunt-workflow browser-open
+
+# 登录态过期后重新导出
 job-hunt-workflow storage-state-save
 
 # 采集一页，页码由用户指定
@@ -27,6 +30,9 @@ job-hunt-workflow deliver --limit 5
 
 # 查看当前生效配置（默认值与配置文件的合成结果）
 job-hunt-workflow config-show
+
+# 用完关掉浏览器
+job-hunt-workflow browser-close
 ```
 
 ## 阶段边界

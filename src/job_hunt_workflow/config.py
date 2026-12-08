@@ -73,6 +73,14 @@ class JobHuntConfig(BaseModel):
         default=WORKSPACE_DIR / "browser-storage-state/boss.json",
         description="登录态（Playwright storage state）JSON 路径，相对路径基于 WORKSPACE_DIR 解析",
     )
+    cdp_endpoint_url: str = Field(
+        default="http://127.0.0.1:9222",
+        description="Chrome 远程调试端点，browser-open 与采集、投递共用",
+    )
+    user_data_dir: WorkspacePath = Field(
+        default=WORKSPACE_DIR / "browser-profile",
+        description="browser-open 启动 Chrome 时用的独立用户目录，相对路径基于 WORKSPACE_DIR 解析",
+    )
     collect: CollectOptions = Field(
         default_factory=CollectOptions,
         description="BOSS 采集筛选与延迟参数",
