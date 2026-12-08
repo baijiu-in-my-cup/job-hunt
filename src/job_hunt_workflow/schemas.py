@@ -1,14 +1,11 @@
 import uuid
 from datetime import datetime
-from typing import TYPE_CHECKING, Literal, Self, cast
+from typing import Literal, Self, cast
 
 from pydantic import BaseModel, Field
 from sqlalchemy import Table
 
 from .database.models import JobModel
-
-if TYPE_CHECKING:
-    from .platforms.boss.raw_schemas import BossJobListItem
 
 
 class JobPosting(BaseModel):
@@ -79,52 +76,7 @@ class JobPosting(BaseModel):
     )
 
     @classmethod
-    def form_boss(cls, data: BossJobListItem, collected_from: str) -> Self:
-        if not data.encrypt_job_id:
-            raise ValueError("BOSS 岗位缺少 encrypt_job_id")
-
-        area_parts = [data.city_name, data.area_district, data.business_district]
-        area = "·".join(part for part in area_parts if part)
-        company_url = (
-            f"https://www.zhipin.com/gongsi/{data.encrypt_brand_id}.html"
-            if data.encrypt_brand_id
-            else ""
-        )
-        collected_at = datetime.now()
-
-        return cls(
-            platform="boss",
-            job_id=data.encrypt_job_id,
-            title=data.job_name,
-            salary=data.salary_desc,
-            area=area,
-            experience=data.job_experience,
-            degree=data.job_degree,
-            company_id=data.encrypt_brand_id,
-            company_name=data.brand_name,
-            company_nature=data.brand_stage_name,
-            company_size=data.brand_scale_name,
-            publish_time=None,
-            job_rank=str(data.item_id),
-            job_url=f"https://www.zhipin.com/job_detail/{data.encrypt_job_id}.html",
-            company_url=company_url,
-            description="",
-            first_seen_at=collected_at,
-            last_seen_at=collected_at,
-            collected_from=collected_from,
-            hr_name=data.boss_name,
-            job_tags=list(data.job_labels),
-            # AI: raw_context 沿用 v0 的 camelCase 键，供后续打招呼动作直接读取
-            raw_context={
-                "securityId": data.security_id,
-                "lid": data.lid,
-                "itemId": data.item_id,
-                "bossOnline": data.boss_online,
-            },
-        )
-
-    @classmethod
-    def form_orm(cls, row: JobModel) -> Self:
+    def from_model(cls, row: JobModel) -> Self:
         # AI: 只取业务列；评估与动作字段不在 JobPosting 中，交由 Pydantic 忽略
         columns = cast(Table, JobModel.__table__).columns
         values = {column.name: getattr(row, column.name) for column in columns}

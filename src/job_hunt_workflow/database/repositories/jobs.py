@@ -48,12 +48,12 @@ class JobRepository:
             if platform:
                 stmt = stmt.where(JobModel.platform == platform)
             rows = list(session.scalars(stmt).all())
-        return [JobPosting.form_orm(row) for row in rows]
+        return [JobPosting.from_model(row) for row in rows]
 
     def get_job(self, platform: str, job_id: str) -> JobPosting | None:
         with self.database.session() as session:
             row = session.get(JobModel, (platform, job_id))
-            return JobPosting.form_orm(row) if row is not None else None
+            return JobPosting.from_model(row) if row is not None else None
 
     def pending_delivery(self, limit: int, platform: str) -> list[DeliveryTarget]:
         # AI: 只取有意向且未动作的岗位；话术随目标带出，避免服务层再回查

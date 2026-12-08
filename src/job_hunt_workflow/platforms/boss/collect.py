@@ -268,7 +268,7 @@ class CollectWorker:
                     # AI: 目标页之前的响应只用来推进滚动位置，不点详情不入库
                     continue
                 for item in response.zp_data.job_list:
-                    job = JobPosting.form_boss(item, collected_from=self.options.url)
+                    job = item.to_job_posting(collected_from=self.options.url)
                     await self._fill_detail(job)
                     yield job
         finally:
