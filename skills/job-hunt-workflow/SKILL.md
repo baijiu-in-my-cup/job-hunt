@@ -45,8 +45,6 @@ uv run python -m job_hunt_workflow collect --page-start 3 --page-end 3
 uv run python -m job_hunt_workflow collect --page-start 1 --page-end 2
 ```
 
-筛选条件（城市、学历、行业、公司规模、经验）只能写在 `input/job_hunt-boss.toml` 的 `[collect]` 里，命令行没有入口。值填错会启动即报错并列出合法值。
-
 ### Eval
 
 ```bash
