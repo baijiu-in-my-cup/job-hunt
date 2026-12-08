@@ -9,7 +9,6 @@
 # SQLite 数据库路径，相对路径基于 WORKSPACE_DIR 解析
 # db = "output/job-data/jobs.db"
 
-# TOAI：我改为browser_storage_state
 # BOSS 登录态 JSON 路径，相对路径基于 WORKSPACE_DIR 解析
 # browser_storage_state = "output/job-data/browser-storage-state/boss.json"
 
