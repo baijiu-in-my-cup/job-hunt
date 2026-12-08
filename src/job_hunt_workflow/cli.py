@@ -267,7 +267,8 @@ def build_parser() -> argparse.ArgumentParser:
     parser = argparse.ArgumentParser(description="BOSS 岗位采集、评估与投递")
     # AI: 不给默认子命令，无参数运行只打印帮助；避免误触真实采集或投递
     subparsers = parser.add_subparsers(dest="command", required=True, metavar="命令")
-    # TODO:帮助我理解这里的结构，这里为什么不是(CollectCommand, DeliverCommand,EvalPendingCommand,...)啊？
+    # AI: 这里只挂顶层可直接执行的命令；eval 与 config 是命名空间，它们的子命令属于
+    # 各自的二级 subparsers（见下），挂到 subparsers 上会变成顶层命令，所以不能并进本循环
     for command in (CollectCommand, DeliverCommand):
         command.register(subparsers, parents=[common])
 
