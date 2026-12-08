@@ -71,9 +71,10 @@ def parse_args() -> argparse.Namespace:
         help="SQLite 路径，覆盖配置",
     )
     parser.add_argument(
-        "--state",
+        "--storage-state",
+        dest="state",
         type=pathlib.Path,
-        help="BOSS 登录态路径，覆盖配置",
+        help="浏览器 storage state（登录态）JSON 路径，覆盖配置",
     )
     parser.add_argument(
         "--eval-limit",

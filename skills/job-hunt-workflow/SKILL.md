@@ -70,7 +70,7 @@ uv run python -m job_hunt_workflow deliver --delivery-limit 5 --min-delay 60 --m
 | `--eval-limit` | 一次评估的岗位数上限 | 5 |
 | `--delivery-limit` | 一次投递的岗位数上限 | 5 |
 | `--min-delay` / `--max-delay` | 投递间隔秒数 | 60 / 120 |
-| `--db` / `--state` | 数据库与 BOSS 登录态路径，覆盖配置 | 见配置 |
+| `--db` / `--storage-state` | 数据库与浏览器登录态（storage state）路径，覆盖配置 | 见配置 |
 | `--platform` | eval 限定平台，留空表示全部 | 全部 |
 
 筛选条件（城市、学历、行业、公司规模、经验）只在 TOML 里设置，合法值见 `skills/job-hunt-workflow/job_hunt-boss.example.toml` 注释；命令行只覆盖页码、数量、路径与间隔等运行参数。
