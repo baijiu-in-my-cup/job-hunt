@@ -15,7 +15,7 @@ class BossDeliveryService:
 
     async def run(
         self,
-        browser_storage_state: pathlib.Path,
+        storage_state: pathlib.Path,
         limit: int,
         options: ChatOptions,
     ) -> Trace:
@@ -26,7 +26,7 @@ class BossDeliveryService:
             async with (
                 BrowserManager() as manager,
                 manager.new_browser_context(
-                    storage_state=browser_storage_state
+                    storage_state=storage_state
                 ) as browser_context,
             ):
                 page = (

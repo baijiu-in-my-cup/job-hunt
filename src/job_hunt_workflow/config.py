@@ -39,7 +39,7 @@ class EvalOptions(BaseModel):
     limit: int = Field(
         default=5,
         ge=1,
-        description="一次评估的岗位数量上限，对应 eval contextualize",
+        description="一次评估的岗位数量上限，对应 eval-contextualize",
     )
     platform: str = Field(
         default="",
@@ -69,9 +69,9 @@ class JobHuntConfig(BaseModel):
         default=WORKSPACE_DIR / "output/job-data/jobs.db",
         description="SQLite 数据库路径，相对路径基于 WORKSPACE_DIR 解析",
     )
-    browser_storage_state: WorkspacePath = Field(
+    storage_state: WorkspacePath = Field(
         default=WORKSPACE_DIR / "output/job-data/browser-storage-state/boss.json",
-        description="浏览器 storage state（Playwright 登录态）JSON 路径，相对路径基于 WORKSPACE_DIR 解析",
+        description="登录态（Playwright storage state）JSON 路径，相对路径基于 WORKSPACE_DIR 解析",
     )
     collect: CollectOptions = Field(
         default_factory=CollectOptions,
@@ -117,7 +117,7 @@ class JobHuntConfig(BaseModel):
 EXAMPLE_HEADER = f"""\
 # BOSS 岗位采集与投递配置（TOML）
 #
-# 本文件由 `job-hunt-workflow config example` 从模型字段生成，请勿手工维护。
+# 本文件由 `job-hunt-workflow config-example` 从模型字段生成，请勿手工维护。
 # 未取消注释的键一律不生效，等同于没有这一行；默认值只存在于模型字段里。
 #
 # 用法：写入 {CONFIG_TOML_PATH}，只取消注释你确实要改的项。
@@ -179,19 +179,19 @@ def merge_overrides(
 
 
 def convert_cli_args_to_overrides(args: argparse.Namespace) -> dict[str, object]:
-    # AI: 命令名即配置节名。Namespace 里的键分三类：本节字段归入 [命令名]，顶层字段
-    # （db、browser_storage_state）留在顶层，其余（handler/command/action）
-    # 两边都不在，直接跳过
-    command: str = getattr(args, "command", "")
-    fields = JobHuntConfig.section_fields(command)
+    # AI: 配置节名由命令类声明（section），不能从命令名推——命令名是 eval-pending 这种
+    # AI: 平铺形式。Namespace 里的键分三类：本节字段归入 [section]，顶层字段
+    # AI: （db、storage_state）留在顶层，其余（handler/command/section）两边都不在，直接跳过
+    section_name: str = getattr(args, "section", "")
+    fields = JobHuntConfig.section_fields(section_name)
     overrides: dict[str, object] = {}
-    section: dict[str, object] = {}
+    section_values: dict[str, object] = {}
     for dest, value in vars(args).items():
         # AI: 配置项统一用 SUPPRESS 作默认值，未给出就不在 Namespace 里，不需要判空
         if dest in fields:
-            section[dest] = value
+            section_values[dest] = value
         elif dest in JobHuntConfig.model_fields:
             overrides[dest] = value
-    if section:
-        overrides[command] = section
+    if section_values:
+        overrides[section_name] = section_values
     return overrides

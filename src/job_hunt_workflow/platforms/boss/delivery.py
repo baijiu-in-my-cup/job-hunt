@@ -101,7 +101,7 @@ class ChatWorker:
     async def _run(self) -> ChatResult:
         message = self.target.pending_message.strip()
         if not message:
-            raise ActionFailure("failed", "缺少待发话术，请先运行 eval apply")
+            raise ActionFailure("failed", "缺少待发话术，请先运行 eval-apply")
         await self.page.goto(self.target.job_url, wait_until="domcontentloaded")
 
         # AI: 两种入口精确分流，避免正则一次命中导致的模糊定位

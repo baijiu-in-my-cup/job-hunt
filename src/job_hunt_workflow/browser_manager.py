@@ -20,6 +20,7 @@ from rebrowser_playwright.async_api import expect as pw_expect
 class BrowserManager:
     _p: Playwright
     _browser: Browser
+    _context: BrowserContext
 
     def __init__(
         self,
@@ -30,6 +31,10 @@ class BrowserManager:
         self.cdp_endpoint_url = cdp_endpoint_url
         self.slow_mo = slow_mo
         self.pw_expect_timeout = pw_expect_timeout
+
+    async def save_storage_state(self, path: pathlib.Path) -> None:
+        path.parent.mkdir(parents=True, exist_ok=True)
+        await self._context.storage_state(path=path)
 
     @asynccontextmanager
     async def new_browser_context(
@@ -78,6 +83,7 @@ class BrowserManager:
             self._browser = await self._p.chromium.connect_over_cdp(
                 endpoint_url=self.cdp_endpoint_url, slow_mo=self.slow_mo
             )
+            self._context = self._browser.contexts[0]
             pw_expect.set_options(timeout=self.pw_expect_timeout)
         except Exception:
             try:

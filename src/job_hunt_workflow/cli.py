@@ -11,6 +11,7 @@ from typing import ClassVar
 from loguru import logger
 from pydantic import TypeAdapter
 
+from job_hunt_workflow.browser_manager import BrowserManager
 from job_hunt_workflow.config import JobHuntConfig, render_example_toml
 from job_hunt_workflow.schemas import EvaluationItem
 from job_hunt_workflow.service import JobHuntService
@@ -21,6 +22,9 @@ class Command(ABC):
     help: ClassVar[str]
     # AI: help 是一行摘要，供父级命令列表显示；description 是 --help 里的长说明，默认没有
     description: ClassVar[str] = ""
+    # AI: 命令名是 eval-pending 这种平铺形式，不能直接当配置节名，所以单独声明节名；
+    # AI: 空串表示该命令没有同名配置节，它的参数全部走顶层字段
+    section: ClassVar[str] = ""
 
     def __init__(self, args: argparse.Namespace, config: JobHuntConfig) -> None:
         self.args = args
@@ -28,7 +32,7 @@ class Command(ABC):
 
     @classmethod
     def add_arguments(cls, parser: argparse.ArgumentParser) -> None:
-        # AI: 默认无自有参数，只有公共参数（--db/--browser-storage-state）
+        # AI: 默认无自有参数，只有公共参数（--db/--storage-state）
         return None
 
     @classmethod
@@ -49,7 +53,7 @@ class Command(ABC):
             formatter_class=argparse.RawDescriptionHelpFormatter,
         )
         cls.add_arguments(parser)
-        parser.set_defaults(handler=cls)
+        parser.set_defaults(handler=cls, section=cls.section)
 
     # AI: 必须实现的方法用 abstractmethod，ty 会在实例化处报错并指出缺哪个方法；
     # 可选覆写的方法给默认实现、不写 abstractmethod，也不写 raise NotImplementedError
@@ -69,6 +73,7 @@ class ServiceCommand(Command):
 class CollectCommand(ServiceCommand):
     name = "collect"
     help = "采集岗位"
+    section = "collect"
 
     @classmethod
     def add_arguments(cls, parser: argparse.ArgumentParser) -> None:
@@ -108,7 +113,7 @@ class CollectCommand(ServiceCommand):
     async def run(self) -> None:
         with self.service() as service:
             event = await service.collect.run(
-                browser_storage_state=self.config.browser_storage_state,
+                storage_state=self.config.storage_state,
                 options=self.config.collect,
             )
         print(event)
@@ -117,6 +122,7 @@ class CollectCommand(ServiceCommand):
 class DeliverCommand(ServiceCommand):
     name = "deliver"
     help = "对意向岗位打招呼"
+    section = "deliver"
 
     @classmethod
     def add_arguments(cls, parser: argparse.ArgumentParser) -> None:
@@ -148,15 +154,29 @@ class DeliverCommand(ServiceCommand):
     async def run(self) -> None:
         with self.service() as service:
             event = await service.delivery.run(
-                browser_storage_state=self.config.browser_storage_state,
+                storage_state=self.config.storage_state,
                 limit=self.config.deliver.limit,
                 options=self.config.deliver,
             )
         print(event)
 
 
+class StorageStateSaveCommand(Command):
+    name = "storage-state-save"
+    help = "从已登录的 Chrome 导出登录态"
+
+    async def run(self) -> None:
+        # AI: 只导出登录态、不碰数据库，所以不继承 ServiceCommand；
+        # AI: 写到哪里由 config.storage_state 决定，公共参数 --storage-state 可覆盖
+        async with BrowserManager() as manager:
+            await manager.save_storage_state(path=self.config.storage_state)
+        print(self.config.storage_state)
+
+
 class EvalCommand(ServiceCommand):
     # AI: 三个 eval 动作参数集完全相同，差异只在各自的 run，所以参数声明放在这一层
+    section = "eval"
+
     @classmethod
     def add_arguments(cls, parser: argparse.ArgumentParser) -> None:
         parser.add_argument(
@@ -177,7 +197,7 @@ class EvalCommand(ServiceCommand):
 
 
 class EvalPendingCommand(EvalCommand):
-    name = "pending"
+    name = "eval-pending"
     help = "列出待评估岗位"
 
     async def run(self) -> None:
@@ -190,7 +210,7 @@ class EvalPendingCommand(EvalCommand):
 
 
 class EvalContextualizeCommand(EvalCommand):
-    name = "contextualize"
+    name = "eval-contextualize"
     help = "组装评估上下文"
 
     async def run(self) -> None:
@@ -204,13 +224,13 @@ class EvalContextualizeCommand(EvalCommand):
 
 
 class EvalApplyCommand(EvalCommand):
-    name = "apply"
+    name = "eval-apply"
     help = "从 stdin 写入评估结果"
     description = (
         "stdin 接收 JSON 数组，每个元素是一次评估结论：\n"
         "\n"
         '  {"platform": "boss",\n'
-        '   "job_id": "岗位 id，取自 eval contextualize 输出",\n'
+        '   "job_id": "岗位 id，取自 eval-contextualize 输出",\n'
         '   "interested": true,\n'
         '   "greeting_message": "要发送的招呼话术"}\n'
         "\n"
@@ -227,7 +247,7 @@ class EvalApplyCommand(EvalCommand):
 
 
 class ConfigShowCommand(Command):
-    name = "show"
+    name = "config-show"
     help = "打印当前生效配置"
 
     async def run(self) -> None:
@@ -236,7 +256,7 @@ class ConfigShowCommand(Command):
 
 
 class ConfigExampleCommand(Command):
-    name = "example"
+    name = "config-example"
     help = "打印示例配置（由模型字段生成）"
 
     async def run(self) -> None:
@@ -244,8 +264,8 @@ class ConfigExampleCommand(Command):
 
 
 def build_parser() -> argparse.ArgumentParser:
-    # AI: 两个根级路径字段对所有命令都生效，做成各叶子命令共用的父解析器；
-    # 中间层不加参数，避免同一选项在两级定义时谁覆盖谁不明确
+    # AI: 两个根级路径字段对所有命令都生效，做成各命令共用的父解析器；
+    # AI: 命令只有一层，全部平铺，--help 一次列全
     common = argparse.ArgumentParser(add_help=False)
     common.add_argument(
         "--db",
@@ -256,35 +276,28 @@ def build_parser() -> argparse.ArgumentParser:
         help="SQLite 数据库文件路径，覆盖配置",
     )
     common.add_argument(
-        "--browser-storage-state",
+        "--storage-state",
         type=pathlib.Path,
-        dest="browser_storage_state",
+        dest="storage_state",
         default=argparse.SUPPRESS,
         metavar="PATH",
-        help="浏览器 storage state（登录态）JSON 路径，覆盖配置",
+        help="登录态 JSON 路径，覆盖配置；storage-state-save 用它决定写到哪里",
     )
 
     parser = argparse.ArgumentParser(description="BOSS 岗位采集、评估与投递")
     # AI: 不给默认子命令，无参数运行只打印帮助；避免误触真实采集或投递
     subparsers = parser.add_subparsers(dest="command", required=True, metavar="命令")
-    # AI: 这里只挂顶层可直接执行的命令；eval 与 config 是命名空间，它们的子命令属于
-    # 各自的二级 subparsers（见下），挂到 subparsers 上会变成顶层命令，所以不能并进本循环
-    for command in (CollectCommand, DeliverCommand):
+    for command in (
+        CollectCommand,
+        DeliverCommand,
+        StorageStateSaveCommand,
+        EvalPendingCommand,
+        EvalContextualizeCommand,
+        EvalApplyCommand,
+        ConfigShowCommand,
+        ConfigExampleCommand,
+    ):
         command.register(subparsers, parents=[common])
-
-    eval_parser = subparsers.add_parser("eval", help="评估岗位")
-    eval_actions = eval_parser.add_subparsers(
-        dest="action", required=True, metavar="动作"
-    )
-    for command in (EvalPendingCommand, EvalContextualizeCommand, EvalApplyCommand):
-        command.register(eval_actions, parents=[common])
-
-    config_parser = subparsers.add_parser("config", help="查看配置")
-    config_actions = config_parser.add_subparsers(
-        dest="action", required=True, metavar="动作"
-    )
-    for command in (ConfigShowCommand, ConfigExampleCommand):
-        command.register(config_actions, parents=[common])
 
     return parser
 

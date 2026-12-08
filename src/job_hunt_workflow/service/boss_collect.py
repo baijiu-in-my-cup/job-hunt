@@ -16,7 +16,7 @@ class BossCollectService:
 
     async def run(
         self,
-        browser_storage_state: pathlib.Path,
+        storage_state: pathlib.Path,
         options: CollectOptions,
     ) -> Trace:
         trace = Trace(
@@ -30,7 +30,7 @@ class BossCollectService:
             async with (
                 BrowserManager() as manager,
                 manager.new_browser_context(
-                    storage_state=browser_storage_state
+                    storage_state=storage_state
                 ) as browser_context,
             ):
                 page = (
