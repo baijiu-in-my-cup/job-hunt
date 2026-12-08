@@ -17,7 +17,7 @@ class EvalService:
         started_at = datetime.now()
         job_list = self.repositories.jobs.pending_jobs(limit, platform)
         return EventLog(
-            event_type="boss.eval.pending",
+            event_type="eval.pending",
             started_at=started_at,
             finished_at=datetime.now(),
             data={
@@ -33,7 +33,7 @@ class EvalService:
         job_list = self.repositories.jobs.pending_jobs(limit, platform)
         payload = LLMContext(resume_dir=resume_dir, jobs=job_list).to_dict()
         return EventLog(
-            event_type="boss.eval.context",
+            event_type="eval.context",
             started_at=started_at,
             finished_at=datetime.now(),
             data=payload,
@@ -51,7 +51,7 @@ class EvalService:
         ]
         evaluated_count = self.repositories.jobs.write_evaluations(evaluations)
         event = EventLog(
-            event_type="boss.eval.apply",
+            event_type="eval.apply",
             started_at=started_at,
             finished_at=datetime.now(),
             data={"evaluated_count": evaluated_count},

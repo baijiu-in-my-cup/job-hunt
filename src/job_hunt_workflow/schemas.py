@@ -137,7 +137,7 @@ class EventLog(BaseModel):
         description="UUID7 运行记录标识",
     )
     event_type: str = Field(
-        description="运行类型，格式为 平台.命令[.动作]，如 boss.collect、boss.eval.pending"
+        description="运行类型，形如 boss.collect、boss.deliver、eval.apply；与具体平台绑定的命令带平台前缀"
     )
     started_at: datetime = Field(description="运行开始时间")
     finished_at: datetime | None = Field(default=None, description="运行结束时间")
