@@ -87,7 +87,7 @@ class BossPage:
                 # AI: 平台 DOM 异常统一落为 failed，避免单个岗位异常中断整批
                 logger.exception("单个岗位打招呼出现异常")
                 status, error = "failed", str(exc)[:300]
-            finished_at = datetime.now()
+            ended_at = datetime.now()
             yield Conversation(
                 platform=target.platform,
                 job_id=target.job_id,
@@ -95,7 +95,7 @@ class BossPage:
                 status=_to_conversation_status(status),
                 action_status=status,
                 attempted_at=attempted_at,
-                finished_at=finished_at,
+                ended_at=ended_at,
                 decision_reason="列入意向，发送生成的招呼话术",
                 message=target.greeting_message,
                 error=error,

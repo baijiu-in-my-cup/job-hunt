@@ -204,8 +204,8 @@ class EvalApplyCommand(EvalCommand):
         # 先读完 stdin 再建连，避免数据库连接在等待输入期间被占住
         items = TypeAdapter(list[EvaluationItem]).validate_json(sys.stdin.read())
         with self.service() as service:
-            event = service.eval.apply(items=items)
-        print(event)
+            trace = service.eval.apply(items=items)
+        print(trace)
 
 
 class ConfigShowCommand(Command):

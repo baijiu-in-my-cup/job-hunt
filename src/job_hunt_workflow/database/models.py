@@ -153,8 +153,8 @@ class JobModel(MappedBase):
     )
 
 
-class EventLogModel(MappedBase):
-    __tablename__ = "event_logs"
+class TraceModel(MappedBase):
+    __tablename__ = "traces"
 
     id: Mapped[str] = mapped_column(
         String(36),
@@ -162,16 +162,18 @@ class EventLogModel(MappedBase):
         default=lambda: str(uuid.uuid7()),
         comment="UUID7 运行记录标识",
     )
-    event_type: Mapped[str] = mapped_column(
+    domain: Mapped[str] = mapped_column(
         String(64),
         nullable=False,
-        comment="运行类型，形如 boss.collect、boss.deliver、eval.apply；与具体平台绑定的命令带平台前缀",
+        comment="运行所属域，形如 boss.collect、boss.deliver、eval.apply；与具体平台绑定的命令带平台前缀",
     )
     started_at: Mapped[str] = mapped_column(
         String(32), nullable=False, comment="运行开始时间，ISO 字符串"
     )
-    finished_at: Mapped[str | None] = mapped_column(
-        String(32), nullable=True, comment="运行结束时间，ISO 字符串"
+    ended_at: Mapped[str | None] = mapped_column(
+        String(32),
+        nullable=True,
+        comment="运行结束时间，ISO 字符串；失败与中断同样写入，成败看 error",
     )
     error: Mapped[str] = mapped_column(
         Text, nullable=False, default="", comment="运行失败原因，成功时为空"
@@ -221,8 +223,8 @@ class ConversationModel(MappedBase):
     attempted_at: Mapped[str | None] = mapped_column(
         String(32), nullable=True, comment="开始执行动作的时间，ISO 字符串"
     )
-    finished_at: Mapped[str | None] = mapped_column(
-        String(32), nullable=True, comment="动作结束时间，ISO 字符串"
+    ended_at: Mapped[str | None] = mapped_column(
+        String(32), nullable=True, comment="动作结束时间，ISO 字符串；失败同样写入"
     )
     decision_reason: Mapped[str] = mapped_column(
         Text, nullable=False, default="", comment="AI 决策理由摘要"

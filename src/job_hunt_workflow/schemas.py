@@ -83,16 +83,18 @@ class JobPosting(BaseModel):
         return cls.model_validate(values)
 
 
-class EventLog(BaseModel):
+class Trace(BaseModel):
     id: str = Field(
         default_factory=lambda: str(uuid.uuid7()),
         description="UUID7 运行记录标识",
     )
-    event_type: str = Field(
-        description="运行类型，形如 boss.collect、boss.deliver、eval.apply；与具体平台绑定的命令带平台前缀"
+    domain: str = Field(
+        description="运行所属域，形如 boss.collect、boss.deliver、eval.apply；与具体平台绑定的命令带平台前缀"
     )
     started_at: datetime = Field(description="运行开始时间")
-    finished_at: datetime | None = Field(default=None, description="运行结束时间")
+    ended_at: datetime | None = Field(
+        default=None, description="运行结束时间；失败与中断同样写入，成败看 error"
+    )
     error: str = Field(default="", description="运行失败原因，成功时为空")
     data: dict[str, object] = Field(
         default_factory=dict, description="运行数据，各阶段自行定义内容"
@@ -174,7 +176,9 @@ class Conversation(BaseModel):
     attempted_at: datetime | None = Field(
         default=None, description="开始执行动作的时间"
     )
-    finished_at: datetime | None = Field(default=None, description="动作结束时间")
+    ended_at: datetime | None = Field(
+        default=None, description="动作结束时间；失败同样写入"
+    )
     decision_reason: str = Field(default="", description="AI 决策理由摘要")
     message: str = Field(default="", description="发送给 HR 的招呼话术")
     external_ref: str = Field(default="", description="平台侧动作回执标识")
