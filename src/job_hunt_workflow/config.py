@@ -6,22 +6,23 @@ import tomllib
 from collections.abc import Mapping
 from typing import Annotated, Self
 
+from dotenv import load_dotenv
 from pydantic import BaseModel, BeforeValidator, ConfigDict, Field
 from pydantic.fields import FieldInfo
 
-from job_hunt_workflow import WORKSPACE_HOME
 from job_hunt_workflow.platforms.boss import ChatOptions
 from job_hunt_workflow.platforms.boss.collect import CollectOptions
 
+# AI: 工作区的默认位置，全包只有这一处定义
+WORKSPACE_HOME = pathlib.Path.home() / ".job-hunt-workflow"
 
-def _resolve_workspace() -> pathlib.Path:
-    # AI: 环境变量优先，用于把数据放到别处；默认固定用户目录，不做任何推断
-    if env := os.environ.get("WORKSPACE_DIR"):
-        return pathlib.Path(env).resolve()
-    return WORKSPACE_HOME
+# AI: load_dotenv 默认不覆盖已存在的键，所以进程环境变量优先于 .env；
+# AI: 必须在下面算 WORKSPACE_DIR 之前执行
+load_dotenv(WORKSPACE_HOME / ".env")
 
-
-WORKSPACE_DIR = _resolve_workspace()
+WORKSPACE_DIR = pathlib.Path(
+    os.environ.get("WORKSPACE_DIR") or WORKSPACE_HOME
+).resolve()
 CONFIG_TOML_PATH = WORKSPACE_DIR / "input/job_hunt-boss.toml"
 
 
@@ -178,7 +179,7 @@ def merge_overrides(
 
 def convert_cli_args_to_overrides(args: argparse.Namespace) -> dict[str, object]:
     # AI: 命令名即配置节名。Namespace 里的键分三类：本节字段归入 [命令名]，顶层字段
-    # （db、browser_storage_state）留在顶层，其余（handler/command/action/env_file）
+    # （db、browser_storage_state）留在顶层，其余（handler/command/action）
     # 两边都不在，直接跳过
     command: str = getattr(args, "command", "")
     fields = JobHuntConfig.section_fields(command)

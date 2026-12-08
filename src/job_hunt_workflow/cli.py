@@ -8,7 +8,6 @@ from collections.abc import Generator, Sequence
 from contextlib import contextmanager
 from typing import ClassVar
 
-from dotenv import load_dotenv
 from loguru import logger
 from pydantic import TypeAdapter
 
@@ -29,7 +28,7 @@ class Command(ABC):
 
     @classmethod
     def add_arguments(cls, parser: argparse.ArgumentParser) -> None:
-        # AI: 默认无自有参数，只有公共参数（--env-file/--db/--browser-storage-state）
+        # AI: 默认无自有参数，只有公共参数（--db/--browser-storage-state）
         return None
 
     @classmethod
@@ -245,16 +244,9 @@ class ConfigExampleCommand(Command):
 
 
 def build_parser() -> argparse.ArgumentParser:
-    # AI: 环境文件与两个根级路径字段对所有命令都生效，做成各叶子命令共用的父解析器；
+    # AI: 两个根级路径字段对所有命令都生效，做成各叶子命令共用的父解析器；
     # 中间层不加参数，避免同一选项在两级定义时谁覆盖谁不明确
     common = argparse.ArgumentParser(add_help=False)
-    common.add_argument(
-        "--env-file",
-        type=pathlib.Path,
-        dest="env_file",
-        metavar="PATH",
-        help="额外环境变量文件，覆盖 .env 中的同名项；不传则只读 .env",
-    )
     common.add_argument(
         "--db",
         type=pathlib.Path,
@@ -299,9 +291,6 @@ def build_parser() -> argparse.ArgumentParser:
 
 def run_cli() -> None:
     args = build_parser().parse_args()
-    if args.env_file is not None:
-        # AI: --env-file 在默认 .env 之后加载并覆盖，用于切换日志级别等运行参数
-        load_dotenv(args.env_file, override=True)
     logger.remove()
     logger.add(sys.stderr, level=os.environ.get("LOG_LEVEL", "INFO"))
     config = JobHuntConfig.build(cli_args=args)
