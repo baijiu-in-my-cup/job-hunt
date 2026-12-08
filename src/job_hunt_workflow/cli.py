@@ -11,43 +11,16 @@ from dotenv import load_dotenv
 from loguru import logger
 from pydantic import TypeAdapter
 
-from job_hunt_workflow.config import WORKSPACE_DIR, JobHuntOptions
+from job_hunt_workflow.config import JobHuntConfig
 from job_hunt_workflow.schemas import EvaluationItem
 from job_hunt_workflow.service import JobHuntService
-
-# AI: dest 用 section__field 约定，命令行参数与 TOML 键因此一一对应，新增参数不需要再登记映射表；
-# 非配置项（分发句柄、环境文件、子命令名）显式排除，避免被当成配置字段
-_RESERVED_DESTS = frozenset({"handler", "env_file", "command", "action", "help"})
-
-# AI: 根级路径字段在命令行给相对路径时统一锚定到 WORKSPACE_DIR，与 TOML 内的相对路径同基准
-_PATH_FIELDS = frozenset({"db", "browser_storage_state"})
-
-
-def _config_overrides(namespace: argparse.Namespace) -> dict[str, object]:
-    # AI: 产出的是「待覆盖进配置的嵌套结构」，形状对齐 TOML 的 section 层级，不是命令行参数的镜像
-    # AI: None 表示命令行没有给出该参数，跳过而不是覆盖，否则 TOML 里的值会被 None 顶掉
-    overrides: dict[str, object] = {}
-    for dest, value in vars(namespace).items():
-        if value is None or dest in _RESERVED_DESTS:
-            continue
-        if dest in _PATH_FIELDS:
-            overrides[dest] = (WORKSPACE_DIR / value).resolve()
-            continue
-        section, _, field = dest.partition("__")
-        if not field:
-            overrides[section] = value
-            continue
-        bucket = overrides.setdefault(section, {})
-        if isinstance(bucket, dict):
-            bucket[field] = value
-    return overrides
 
 
 class Command(ABC):
     name: str
     help: str
 
-    def __init__(self, args: argparse.Namespace, config: JobHuntOptions) -> None:
+    def __init__(self, args: argparse.Namespace, config: JobHuntConfig) -> None:
         self.args = args
         self.config = config
 
@@ -94,6 +67,7 @@ class CollectCommand(ServiceCommand):
             "--collect-page-start",
             type=int,
             dest="collect__page_start",
+            default=argparse.SUPPRESS,
             metavar="N",
             help="起始页码（含），覆盖配置",
         )
@@ -101,6 +75,7 @@ class CollectCommand(ServiceCommand):
             "--collect-page-end",
             type=int,
             dest="collect__page_end",
+            default=argparse.SUPPRESS,
             metavar="N",
             help="结束页码（含），覆盖配置",
         )
@@ -108,6 +83,7 @@ class CollectCommand(ServiceCommand):
             "--collect-min-delay",
             type=float,
             dest="collect__min_delay_seconds",
+            default=argparse.SUPPRESS,
             metavar="SECONDS",
             help="导航与滚动前最小等待秒数，覆盖配置",
         )
@@ -115,6 +91,7 @@ class CollectCommand(ServiceCommand):
             "--collect-max-delay",
             type=float,
             dest="collect__max_delay_seconds",
+            default=argparse.SUPPRESS,
             metavar="SECONDS",
             help="导航与滚动前最大等待秒数，覆盖配置",
         )
@@ -138,6 +115,7 @@ class DeliverCommand(ServiceCommand):
             "--delivery-limit",
             type=int,
             dest="delivery__limit",
+            default=argparse.SUPPRESS,
             metavar="N",
             help="一次投递的岗位数上限，覆盖配置",
         )
@@ -145,6 +123,7 @@ class DeliverCommand(ServiceCommand):
             "--delivery-min-delay",
             type=float,
             dest="delivery__min_delay_seconds",
+            default=argparse.SUPPRESS,
             metavar="SECONDS",
             help="打招呼之间最小等待秒数，覆盖配置；BOSS 不建议低于 60",
         )
@@ -152,6 +131,7 @@ class DeliverCommand(ServiceCommand):
             "--delivery-max-delay",
             type=float,
             dest="delivery__max_delay_seconds",
+            default=argparse.SUPPRESS,
             metavar="SECONDS",
             help="打招呼之间最大等待秒数，覆盖配置",
         )
@@ -174,12 +154,14 @@ class EvalCommand(ServiceCommand):
             "--eval-limit",
             type=int,
             dest="eval__limit",
+            default=argparse.SUPPRESS,
             metavar="N",
             help="一次评估的岗位数上限，覆盖配置",
         )
         parser.add_argument(
             "--eval-platform",
             dest="eval__platform",
+            default=argparse.SUPPRESS,
             metavar="PLATFORM",
             help="限定平台，留空表示全部平台",
         )
@@ -249,6 +231,7 @@ def build_parser() -> argparse.ArgumentParser:
         "--db",
         type=pathlib.Path,
         dest="db",
+        default=argparse.SUPPRESS,
         metavar="PATH",
         help="SQLite 数据库文件路径，覆盖配置",
     )
@@ -256,6 +239,7 @@ def build_parser() -> argparse.ArgumentParser:
         "--browser-storage-state",
         type=pathlib.Path,
         dest="browser_storage_state",
+        default=argparse.SUPPRESS,
         metavar="PATH",
         help="浏览器 storage state（登录态）JSON 路径，覆盖配置",
     )
@@ -285,12 +269,6 @@ def build_parser() -> argparse.ArgumentParser:
     return parser
 
 
-def resolve_config(args: argparse.Namespace) -> JobHuntOptions:
-    # AI: 配置文件只有一个固定位置（CONFIG_TOML_PATH），命令行不再提供选择入口；
-    # 命令行只提交真正给出的项，与 TOML 在一次 model_validate 里合成
-    return JobHuntOptions.build(cli_args=_config_overrides(args))
-
-
 def run_cli() -> None:
     args = build_parser().parse_args()
     if args.env_file is not None:
@@ -298,7 +276,7 @@ def run_cli() -> None:
         load_dotenv(args.env_file, override=True)
     logger.remove()
     logger.add(sys.stderr, level=os.environ.get("LOG_LEVEL", "INFO"))
-    config = resolve_config(args)
+    config = JobHuntConfig.build(cli_args=args)
     command: type[Command] = args.handler
     asyncio.run(command(args, config).run())
 

@@ -1,3 +1,4 @@
+import argparse
 import os
 import pathlib
 import tomllib
@@ -42,7 +43,7 @@ class DeliveryOptions(ChatOptions):
     )
 
 
-class JobHuntOptions(BaseModel):
+class JobHuntConfig(BaseModel):
     # AI: 配置键写错或残留旧键（如 cities）时报错而不是静默丢弃，否则用户以为改了其实落到默认值
     model_config = ConfigDict(extra="forbid")
 
@@ -72,7 +73,7 @@ class JobHuntOptions(BaseModel):
         cls,
         *,
         toml_path: pathlib.Path | None = CONFIG_TOML_PATH,
-        cli_args: dict[str, object] | None = None,
+        cli_args: argparse.Namespace | None = None,
     ) -> Self:
         # AI: TOML 与命令行在此合成一份 mapping，单次 model_validate 构造；
         # 配置文件缺失不报错，直接落到模型默认值，便于新环境未复制示例也能跑
@@ -81,18 +82,47 @@ class JobHuntOptions(BaseModel):
             # AI: 用文本读再 loads，二进制模式下不能带 encoding，这里要确保按 UTF-8 解析
             data = tomllib.loads(toml_path.read_text(encoding="utf-8"))
         if cli_args:
-            data = _overlay(data, cli_args)
+            overrides = convert_cli_args_to_overrides(cli_args)
+            data = merge_overrides(data, overrides)
         return cls.model_validate(data)
 
 
-def _overlay(base: dict[str, object], cli_args: dict[str, object]) -> dict[str, object]:
-    # AI: cli_args 只包含命令行真正给出的项，未给出的是 None 并被上层过滤，
-    # 所以这里直接覆盖；嵌套 dict 必须递归，否则整节会被替换成命令行那一两项
+def merge_overrides(
+    base: dict[str, object], overrides: dict[str, object]
+) -> dict[str, object]:
+
     merged = dict(base)
-    for key, value in cli_args.items():
+    for key, value in overrides.items():
         if isinstance(value, dict):
             section = merged.get(key)
-            merged[key] = _overlay(section if isinstance(section, dict) else {}, value)
+            merged[key] = merge_overrides(
+                section if isinstance(section, dict) else {}, value
+            )
             continue
         merged[key] = value
     return merged
+
+
+def convert_cli_args_to_overrides(args: argparse.Namespace) -> dict[str, object]:
+    overrides: dict[str, object] = {}
+    for dest, value in dict(vars(args)).items():
+        # AI: 配置项统一用 SUPPRESS 作默认值，未给出就不在 Namespace 里，不需要判空
+        if dest in {
+            "handler",
+            "env_file",
+            "command",
+            "action",
+            "help",
+        }:
+            continue
+        if dest in {"db", "browser_storage_state"}:
+            overrides[dest] = (WORKSPACE_DIR / value).resolve()
+            continue
+        section, _, field = dest.partition("__")
+        if not field:
+            overrides[section] = value
+            continue
+        bucket = overrides.setdefault(section, {})
+        if isinstance(bucket, dict):
+            bucket[field] = value
+    return overrides
