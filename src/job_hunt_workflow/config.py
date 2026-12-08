@@ -24,6 +24,10 @@ class EvalOptions(BaseModel):
         default="",
         description="限定评估的平台，空字符串表示全部平台",
     )
+    resume_dir: pathlib.Path = Field(
+        default=WORKSPACE_DIR / "input/resume",
+        description="简历 JSON 所在目录，相对路径基于 WORKSPACE_DIR 解析；目录内应只有一份 JSON",
+    )
 
 
 class DeliveryOptions(ChatOptions):

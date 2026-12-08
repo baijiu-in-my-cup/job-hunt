@@ -82,7 +82,10 @@ class ServiceCommand(Command):
 
     async def run(self) -> None:
         # AI: 建连与断开由 JobHuntService 的上下文承担，这里只划定作用域；先断开再输出
-        with JobHuntService(self.config.db, WORKSPACE_DIR) as service:
+        with JobHuntService(
+            database_path=self.config.db,
+            resume_dir=self.config.eval.resume_dir,
+        ) as service:
             result = await self.handle(service)
         # AI: EventLog 自带 JSON 形态，dict 走 json.dumps，两者输出给 agent 的形态一致
         print(

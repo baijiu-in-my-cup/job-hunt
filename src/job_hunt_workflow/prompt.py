@@ -31,12 +31,12 @@ DROP_KEYS = {
 
 
 class LLMContext:
-    def __init__(self, workspace: pathlib.Path, jobs: list[JobPosting]) -> None:
-        self.workspace = workspace
+    def __init__(self, resume_dir: pathlib.Path, jobs: list[JobPosting]) -> None:
+        self.resume_dir = resume_dir
         self.jobs = jobs
 
     def decide(self) -> dict[str, object]:
-        resume = ResumeContext(self.workspace)
+        resume = ResumeContext(resume_dir=self.resume_dir)
         return {
             "resume": resume.to_dict(),
             "jobs": [
@@ -47,10 +47,12 @@ class LLMContext:
 
 
 class ResumeContext:
-    def __init__(self, workspace: pathlib.Path) -> None:
-        paths = sorted((workspace / "input" / "resume").glob("*.json"))
+    def __init__(self, resume_dir: pathlib.Path) -> None:
+        paths = sorted(resume_dir.glob("*.json"))
         if len(paths) != 1:
-            raise ValueError(f"input/resume 应只有一份简历 JSON，当前 {len(paths)} 份")
+            raise ValueError(
+                f"简历目录应只有一份 JSON，当前 {len(paths)} 份：{resume_dir}"
+            )
         self.name = paths[0].stem
         raw = cast(dict[str, object], json.loads(paths[0].read_text(encoding="utf-8")))
         self.data = cast(dict[str, object], self._clean(raw))

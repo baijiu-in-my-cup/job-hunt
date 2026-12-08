@@ -7,9 +7,9 @@ from job_hunt_workflow.schemas import EvaluationItem, EventLog, JobEvaluation
 
 
 class EvalService:
-    def __init__(self, repositories: Repositories, workspace: pathlib.Path) -> None:
+    def __init__(self, repositories: Repositories, resume_dir: pathlib.Path) -> None:
         self.repositories = repositories
-        self.workspace = workspace
+        self.resume_dir = resume_dir
 
     def pending(self, limit: int, platform: str) -> dict[str, object]:
         job_list = self.repositories.jobs.pending_jobs(limit, platform)
@@ -21,7 +21,7 @@ class EvalService:
 
     def context(self, limit: int, platform: str) -> dict[str, object]:
         job_list = self.repositories.jobs.pending_jobs(limit, platform)
-        return LLMContext(self.workspace, job_list).decide()
+        return LLMContext(resume_dir=self.resume_dir, jobs=job_list).decide()
 
     def apply(self, items: list[EvaluationItem], event_type: str) -> EventLog:
         # AI: 投递阶段尚未实现，selected_resume 先留空
