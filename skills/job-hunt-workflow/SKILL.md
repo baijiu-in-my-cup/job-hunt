@@ -69,7 +69,7 @@ uv run python -m job_hunt_workflow deliver --delivery-limit 5 --delivery-min-del
 uv run python -m job_hunt_workflow config show
 ```
 
-打印合成后的生效配置，可直接回贴进 `input/job_hunt-boss.toml`。
+打印合成后的生效配置（JSON）。路径字段是解析后的最终值，可直接看出数据库、登录态、简历目录落在哪；它不负责生成配置文件，要改配置请编辑 `input/job_hunt-boss.toml`。
 
 ### 参数速查
 

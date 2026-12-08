@@ -235,7 +235,7 @@ class ConfigShowCommand(Command):
 
     async def run(self) -> None:
         # AI: 只读配置不碰数据库，因此直接实现 run，不继承 ServiceCommand
-        print(self.config.to_toml(), end="")
+        print(self.config.model_dump_json(indent=2))
 
 
 def build_parser() -> argparse.ArgumentParser:
