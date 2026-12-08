@@ -26,11 +26,11 @@ class DeliveryOptions(ChatOptions):
 class JobHuntConfig(BaseModel):
     db: pathlib.Path = Field(
         default=pathlib.Path("output/job-data/jobs.db"),
-        description="SQLite 数据库路径，相对路径相对项目根目录",
+        description="SQLite 数据库路径，相对路径基于 WORKSPACE_DIR 解析",
     )
     state: pathlib.Path = Field(
         default=pathlib.Path("output/job-data/states/boss.json"),
-        description="BOSS 登录态路径，相对路径相对项目根目录",
+        description="BOSS 登录态路径，相对路径基于 WORKSPACE_DIR 解析",
     )
     collect: CollectOptions = Field(
         default_factory=CollectOptions,

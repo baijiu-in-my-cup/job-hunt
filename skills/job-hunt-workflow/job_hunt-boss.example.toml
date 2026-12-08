@@ -1,14 +1,16 @@
 # BOSS 岗位采集与投递配置（TOML）
-# 用法：复制本文件到 input/job_hunt-boss.toml 后按需要修改。
 #
-# 优先级：内置默认值 < 本文件 < 命令行参数
-# 指定其它配置：--config 路径；完全跳过本文件：--no-config
+# 本文件不定义默认值。所有默认值只存在于 src/job_hunt_workflow 的模型字段里，
+# 未取消注释的键一律不生效，等同于没有这一行。
+#
+# 用法：复制本文件到 {WORKSPACE_DIR}/input/job_hunt-boss.toml，只取消注释你确实要改的项。
+# 生效顺序：模型默认值 < input/job_hunt-boss.toml < 命令行参数
 
-# SQLite 数据库路径，相对路径相对项目根目录
-db = "output/job-data/jobs.db"
+# SQLite 数据库路径，相对路径基于 WORKSPACE_DIR 解析
+# db = "output/job-data/jobs.db"
 
-# BOSS 登录态 JSON 路径，相对路径相对项目根目录
-state = "output/job-data/states/boss.json"
+# BOSS 登录态 JSON 路径，相对路径基于 WORKSPACE_DIR 解析
+# state = "output/job-data/states/boss.json"
 
 # ============================================================
 # 采集参数：[collect]
@@ -17,35 +19,35 @@ state = "output/job-data/states/boss.json"
 
 # 采集城市中文名；BOSS 搜索 URL 只接受单个城市。
 # 合法值：北京/上海/广州/深圳/武汉/西安/杭州/南京/成都/重庆/东莞/佛山/珠海/中山/惠州
-cities = "北京"
+# cities = "北京"
 
 # 学历要求中文名，空字符串表示不限。
 # 合法值：初中及以下/高中/中专/中技/大专/本科/硕士/博士
-education = ""
+# education = ""
 
 # 行业中文名，空字符串表示不限。
 # 合法值：互联网/电子商务/计算机软件/生活服务(O2O)/企业服务/医疗健康/游戏/社交网络与媒体
-industry = ""
+# industry = ""
 
 # 公司规模，数组可多选，空数组表示不限。
 # 合法值：0-20人/20-99人/100-499人/500-999人/10000人以上
-company_size = []
+# company_size = []
 
 # 工作经验，数组可多选，空数组表示不限。
 # 合法值：不限/在校生/应届生/经验不限/1年以内/1-3年/3-5年/5-10年/10年以上
-experience = []
+# experience = []
 
 # 页码范围，含两端，取值 1-100
-page_start = 1
-page_end = 1
+# page_start = 1
+# page_end = 1
 
 # 导航与滚动前的随机等待秒数，0-60，max 必须 >= min
-min_delay_seconds = 25.0
-max_delay_seconds = 45.0
+# min_delay_seconds = 25.0
+# max_delay_seconds = 45.0
 
 # 点击每个岗位卡片前的随机等待秒数，0-30，max 必须 >= min
-min_card_delay_seconds = 2.0
-max_card_delay_seconds = 5.0
+# min_card_delay_seconds = 2.0
+# max_card_delay_seconds = 5.0
 
 # ============================================================
 # 评估参数：[eval]
@@ -53,7 +55,7 @@ max_card_delay_seconds = 5.0
 [eval]
 
 # 一次评估的岗位数量上限（eval context 一次读多少岗位）
-limit = 5
+# limit = 5
 
 # ============================================================
 # 投递参数：[delivery]
@@ -61,8 +63,8 @@ limit = 5
 [delivery]
 
 # 一次投递的岗位数量上限（deliver 一次打招呼多少个）
-limit = 5
+# limit = 5
 
 # 打招呼之间的随机等待秒数，max 必须 >= min
-min_delay_seconds = 60.0
-max_delay_seconds = 120.0
+# min_delay_seconds = 60.0
+# max_delay_seconds = 120.0
