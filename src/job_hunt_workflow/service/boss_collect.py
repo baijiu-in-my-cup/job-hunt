@@ -41,7 +41,7 @@ class BossCollectService:
                     if browser_context.pages
                     else await browser_context.new_page()
                 )
-                await self._run(page, options, trace)
+                await self._run(page, options, trace.data)
         except BaseException as exc:
             # AI: 中断和普通异常都要把已落库的 started 记录补完整，否则库里只剩一条
             # AI: ended_at 为空的半成品，与"进程仍在运行"无法区分。补完原样抛出
@@ -53,7 +53,11 @@ class BossCollectService:
         self.repositories.traces.save(trace)
         return trace
 
-    async def _run(self, page: Page, options: CollectOptions, trace: Trace) -> None:
+    async def _run(
+        self, page: Page, options: CollectOptions, data: dict[str, object]
+    ) -> None:
+        # AI: 只接收 trace.data 而不是 Trace——业务循环只需要一个写计数的地方，
+        # 不需要知道运行记录的其它字段
         counts = {"collected_count": 0, "new_count": 0, "updated_count": 0}
         try:
             async for job in BossPage(page).collect(options):
@@ -62,4 +66,4 @@ class BossCollectService:
                 counts["new_count" if result == "new" else "updated_count"] += 1
         finally:
             # AI: 计数在成功与失败时都要留下，异常继续向上抛给 run 收尾
-            trace.data.update(counts)
+            data.update(counts)

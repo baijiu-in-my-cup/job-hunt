@@ -36,7 +36,7 @@ class BossDeliveryService:
                     if browser_context.pages
                     else await browser_context.new_page()
                 )
-                await self._run(page, limit, options, trace)
+                await self._run(page, limit, options, trace.data)
         except BaseException as exc:
             # AI: 补完记录再原样抛出，避免库里只剩 ended_at 为空的半成品
             trace.end(exc)
@@ -48,10 +48,15 @@ class BossDeliveryService:
         return trace
 
     async def _run(
-        self, page: Page, limit: int, options: ChatOptions, trace: Trace
+        self,
+        page: Page,
+        limit: int,
+        options: ChatOptions,
+        data: dict[str, object],
     ) -> None:
+        # AI: 只接收 trace.data 而不是 Trace——业务循环只需要一个写计数的地方
         targets = self.repositories.jobs.pending_delivery(limit, "boss")
-        trace.data["target_count"] = len(targets)
+        data["target_count"] = len(targets)
 
         # AI: 计数取自 action_status 而非 status——status 把 succeeded 与 already_done
         # 都压成 greeted，从它反推会丢掉"本次是否真的发出"
@@ -65,4 +70,4 @@ class BossDeliveryService:
                 counts[conversation.action_status] += 1
         finally:
             # AI: 计数在成功与失败时都要留下，异常继续向上抛给 run 收尾
-            trace.data.update(counts)
+            data.update(counts)
