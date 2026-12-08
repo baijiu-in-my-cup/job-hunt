@@ -70,7 +70,7 @@ class JobHuntConfig(BaseModel):
         description="SQLite 数据库路径，相对路径基于 WORKSPACE_DIR 解析",
     )
     storage_state: WorkspacePath = Field(
-        default=WORKSPACE_DIR / "output/job-data/browser-storage-state/boss.json",
+        default=WORKSPACE_DIR / "browser-storage-state/boss.json",
         description="登录态（Playwright storage state）JSON 路径，相对路径基于 WORKSPACE_DIR 解析",
     )
     collect: CollectOptions = Field(

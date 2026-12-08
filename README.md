@@ -29,11 +29,11 @@ uv tool install --editable .
 |---|---|
 | `input/resume/*.json` | 简历 JSON，结构不限；多份时取修改时间最新的一份 |
 | `input/job_hunt-boss.toml` | 配置，可选，见下文 |
-| `output/job-data/browser-storage-state/boss.json` | 登录态，见下节 |
+| `browser-storage-state/boss.json` | 登录态，见下节 |
 
 ## 登录态
 
-程序在连上的 Chrome 里新建隔离上下文，不继承浏览器自身的 cookie，登录态来自工作区下的 `output/job-data/browser-storage-state/boss.json`。
+程序在连上的 Chrome 里新建隔离上下文，不继承浏览器自身的 cookie，登录态来自工作区下的 `browser-storage-state/boss.json`。
 
 首次运行前需要这个文件。Chrome 已登录 BOSS 后执行：
 
