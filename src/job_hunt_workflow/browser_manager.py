@@ -36,7 +36,11 @@ class BrowserManager:
         self,
         storage_state: pathlib.Path | str | None = None,
     ) -> AsyncGenerator[BrowserContext]:
-        if storage_state and pathlib.Path(storage_state).exists():
+        if storage_state:
+            # AI: Playwright 写 storage_state 不创建父目录，首次运行会 FileNotFoundError；
+            # AI: 该调用在 finally 里，抛错会盖掉原始异常并跳过清理
+            pathlib.Path(storage_state).parent.mkdir(parents=True, exist_ok=True)
+        if storage_state and pathlib.Path(storage_state).is_file():
             browser_context = await self._browser.new_context(
                 storage_state=storage_state, no_viewport=True
             )
