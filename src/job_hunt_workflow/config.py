@@ -2,9 +2,9 @@ import argparse
 import os
 import pathlib
 import tomllib
-from typing import Self
+from typing import Annotated, Self
 
-from pydantic import BaseModel, ConfigDict, Field
+from pydantic import BaseModel, BeforeValidator, ConfigDict, Field
 
 from job_hunt_workflow.platforms.boss import ChatOptions
 from job_hunt_workflow.platforms.boss.collect import CollectOptions
@@ -13,6 +13,12 @@ WORKSPACE_DIR = pathlib.Path(__file__).resolve().parents[2]
 if _WORKSPACE_DIR := os.environ.get("WORKSPACE_DIR"):
     WORKSPACE_DIR = pathlib.Path(_WORKSPACE_DIR).resolve()
 CONFIG_TOML_PATH = WORKSPACE_DIR / "input/job_hunt-boss.toml"
+
+
+AbsolutePathField = Annotated[
+    pathlib.Path,
+    BeforeValidator(lambda v: (WORKSPACE_DIR / v).resolve()),
+]
 
 
 class EvalOptions(BaseModel):
@@ -27,7 +33,7 @@ class EvalOptions(BaseModel):
         default="",
         description="限定评估的平台，空字符串表示全部平台",
     )
-    resume_dir: pathlib.Path = Field(
+    resume_dir: AbsolutePathField = Field(
         default=WORKSPACE_DIR / "input/resume",
         description="简历 JSON 所在目录，相对路径基于 WORKSPACE_DIR 解析；目录内应只有一份 JSON",
     )
@@ -47,11 +53,11 @@ class JobHuntConfig(BaseModel):
     # AI: 配置键写错或残留旧键（如 cities）时报错而不是静默丢弃，否则用户以为改了其实落到默认值
     model_config = ConfigDict(extra="forbid")
 
-    db: pathlib.Path = Field(
+    db: AbsolutePathField = Field(
         default=WORKSPACE_DIR / "output/job-data/jobs.db",
         description="SQLite 数据库路径，相对路径基于 WORKSPACE_DIR 解析",
     )
-    browser_storage_state: pathlib.Path = Field(
+    browser_storage_state: AbsolutePathField = Field(
         default=WORKSPACE_DIR / "output/job-data/browser-storage-state/boss.json",
         description="浏览器 storage state（Playwright 登录态）JSON 路径，相对路径基于 WORKSPACE_DIR 解析",
     )
@@ -81,7 +87,7 @@ class JobHuntConfig(BaseModel):
         if toml_path is not None and toml_path.is_file():
             # AI: 用文本读再 loads，二进制模式下不能带 encoding，这里要确保按 UTF-8 解析
             data = tomllib.loads(toml_path.read_text(encoding="utf-8"))
-        if cli_args:
+        if cli_args is not None:
             overrides = convert_cli_args_to_overrides(cli_args)
             data = merge_overrides(data, overrides)
         return cls.model_validate(data)
@@ -105,7 +111,7 @@ def merge_overrides(
 
 def convert_cli_args_to_overrides(args: argparse.Namespace) -> dict[str, object]:
     overrides: dict[str, object] = {}
-    for dest, value in dict(vars(args)).items():
+    for dest, value in vars(args).items():
         # AI: 配置项统一用 SUPPRESS 作默认值，未给出就不在 Namespace 里，不需要判空
         if dest in {
             "handler",
@@ -115,9 +121,7 @@ def convert_cli_args_to_overrides(args: argparse.Namespace) -> dict[str, object]
             "help",
         }:
             continue
-        if dest in {"db", "browser_storage_state"}:
-            overrides[dest] = (WORKSPACE_DIR / value).resolve()
-            continue
+
         section, _, field = dest.partition("__")
         if not field:
             overrides[section] = value
