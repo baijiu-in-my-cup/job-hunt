@@ -3,6 +3,7 @@ import random
 from collections.abc import AsyncIterator, Awaitable
 from urllib.parse import urlparse
 
+from loguru import logger
 from pydantic import BaseModel, ConfigDict, Field, model_validator
 from rebrowser_playwright.async_api import Page, Response
 from rebrowser_playwright.async_api import expect as pw_expect
@@ -278,7 +279,14 @@ class CollectWorker:
         finally:
             self.page.remove_listener("response", self._on_response)
             if self._response_tasks:
-                await asyncio.gather(*self._response_tasks, return_exceptions=True)
+                # AI: 清理阶段不能抛异常，否则会顶掉真正的失败原因；但也不能静默丢弃，
+                # AI: 留一行 warning 作为最后一道可观测痕迹
+                results = await asyncio.gather(
+                    *self._response_tasks, return_exceptions=True
+                )
+                for result in results:
+                    if isinstance(result, BaseException):
+                        logger.warning(f"响应快照任务未处理异常：{result!r}")
 
     async def _take_page(self, page_index: int) -> BossJobListResponse:
         # AI: 提前触发的响应先落队，队列非空就不再滚动，避免重复翻页
