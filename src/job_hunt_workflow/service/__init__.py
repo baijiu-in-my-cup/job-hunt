@@ -7,9 +7,9 @@ from sqlalchemy import URL
 
 from job_hunt_workflow.database import Database
 from job_hunt_workflow.database.repositories import Repositories
+from job_hunt_workflow.eval import EvalService
 from job_hunt_workflow.service.boss_collect import BossCollectService
 from job_hunt_workflow.service.delivery import BossDeliveryService
-from job_hunt_workflow.service.eval import EvalService
 
 
 class JobHuntService:

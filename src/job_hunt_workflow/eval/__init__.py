@@ -2,10 +2,9 @@ import pathlib
 from datetime import datetime
 
 from job_hunt_workflow.database.repositories import Repositories
-from job_hunt_workflow.prompt import LLMContext
 from job_hunt_workflow.schemas import EvaluationItem, EventLog, JobEvaluation
 
-# TODO：我觉得eval 与平台与浏览器都无关，prompt 似乎需要收紧和当前模块 以更好的模式组织起来
+from .prompt import LLMContext
 
 
 class EvalService:
