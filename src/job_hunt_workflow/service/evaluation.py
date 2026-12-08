@@ -113,14 +113,16 @@ class EvaluationService:
             },
         )
 
-    def context(self, limit: int, platform: str, resume_dir: pathlib.Path) -> Trace:
+    def contextualize(
+        self, limit: int, platform: str, resume_dir: pathlib.Path
+    ) -> Trace:
         # AI: 简历目录是组装上下文的输入，只有这个动作读文件，所以签名里就地给出，
         # 不让 service 实例长期持有它
         started_at = datetime.now()
         job_list = self.repositories.jobs.pending_jobs(limit, platform)
         payload = LLMContext(resume_dir=resume_dir, jobs=job_list).to_dict()
         return Trace(
-            domain="eval.context",
+            domain="eval.contextualize",
             started_at=started_at,
             ended_at=datetime.now(),
             data=payload,

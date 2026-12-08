@@ -189,13 +189,13 @@ class EvalPendingCommand(EvalCommand):
         print(event)
 
 
-class EvalContextCommand(EvalCommand):
-    name = "context"
+class EvalContextualizeCommand(EvalCommand):
+    name = "contextualize"
     help = "组装评估上下文"
 
     async def run(self) -> None:
         with self.service() as service:
-            event = service.eval.context(
+            event = service.eval.contextualize(
                 limit=self.config.eval.limit,
                 platform=self.config.eval.platform,
                 resume_dir=self.config.eval.resume_dir,
@@ -210,7 +210,7 @@ class EvalApplyCommand(EvalCommand):
         "stdin 接收 JSON 数组，每个元素是一次评估结论：\n"
         "\n"
         '  {"platform": "boss",\n'
-        '   "job_id": "岗位 id，取自 eval context 输出",\n'
+        '   "job_id": "岗位 id，取自 eval contextualize 输出",\n'
         '   "interested": true,\n'
         '   "greeting_message": "要发送的招呼话术"}\n'
         "\n"
@@ -276,7 +276,7 @@ def build_parser() -> argparse.ArgumentParser:
     eval_actions = eval_parser.add_subparsers(
         dest="action", required=True, metavar="动作"
     )
-    for command in (EvalPendingCommand, EvalContextCommand, EvalApplyCommand):
+    for command in (EvalPendingCommand, EvalContextualizeCommand, EvalApplyCommand):
         command.register(eval_actions, parents=[common])
 
     config_parser = subparsers.add_parser("config", help="查看配置")

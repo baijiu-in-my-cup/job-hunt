@@ -38,7 +38,7 @@ class EvalOptions(BaseModel):
     limit: int = Field(
         default=5,
         ge=1,
-        description="一次评估的岗位数量上限，对应 eval context",
+        description="一次评估的岗位数量上限，对应 eval contextualize",
     )
     platform: str = Field(
         default="",

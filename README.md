@@ -35,7 +35,7 @@ job-hunt-workflow collect --page-start 1 --page-end 1
 
 # 看待评估岗位，取评估上下文
 job-hunt-workflow eval pending
-job-hunt-workflow eval context
+job-hunt-workflow eval contextualize
 
 # 把判断结果用 JSON 数组从 stdin 写回
 echo '[{"platform":"boss","job_id":"...","interested":true,"greeting_message":"..."}]' | job-hunt-workflow eval apply
