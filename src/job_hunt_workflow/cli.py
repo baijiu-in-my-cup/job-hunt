@@ -23,7 +23,8 @@ _RESERVED_DESTS = frozenset({"handler", "env_file", "command", "action", "help"}
 _PATH_FIELDS = frozenset({"db", "browser_storage_state"})
 
 
-def _overrides(namespace: argparse.Namespace) -> dict[str, object]:
+def _config_overrides(namespace: argparse.Namespace) -> dict[str, object]:
+    # AI: 产出的是「待覆盖进配置的嵌套结构」，形状对齐 TOML 的 section 层级，不是命令行参数的镜像
     # AI: None 表示命令行没有给出该参数，跳过而不是覆盖，否则 TOML 里的值会被 None 顶掉
     overrides: dict[str, object] = {}
     for dest, value in vars(namespace).items():
@@ -40,14 +41,6 @@ def _overrides(namespace: argparse.Namespace) -> dict[str, object]:
         if isinstance(bucket, dict):
             bucket[field] = value
     return overrides
-
-
-def _emit(result: dict[str, object] | EventLog) -> None:
-    # AI: stdout 输出，供 AI 直接读取判断，不落中间文件
-    if isinstance(result, EventLog):
-        print(result.model_dump_json(indent=2))
-        return
-    print(json.dumps(result, ensure_ascii=False, indent=2))
 
 
 class Command(ABC):
@@ -76,18 +69,27 @@ class Command(ABC):
         cls.add_arguments(parser)
         parser.set_defaults(handler=cls)
 
+    # AI: 必须实现的方法用 abstractmethod，ty 会在实例化处报错并指出缺哪个方法；
+    # 可选覆写的方法给默认实现、不写 abstractmethod，也不写 raise NotImplementedError
     @abstractmethod
-    async def run(self) -> None: ...
+    async def execute(self) -> None: ...
 
 
 class ServiceCommand(Command):
+    # AI: execute 是脚手架（建资源、输出、释放），handle 是业务；与 Django BaseCommand 同形
     @abstractmethod
-    async def invoke(self, service: JobHuntService) -> dict[str, object] | EventLog: ...
+    async def handle(self, service: JobHuntService) -> dict[str, object] | EventLog: ...
 
-    async def run(self) -> None:
-        # AI: 建连与断开由 JobHuntService 的上下文承担，这里只划定作用域并输出结果
+    async def execute(self) -> None:
+        # AI: 建连与断开由 JobHuntService 的上下文承担，这里只划定作用域；先断开再输出
         with JobHuntService(self.config.db, WORKSPACE_DIR) as service:
-            _emit(await self.invoke(service))
+            result = await self.handle(service)
+        # AI: EventLog 自带 JSON 形态，dict 走 json.dumps，两者输出给 agent 的形态一致
+        print(
+            result
+            if isinstance(result, EventLog)
+            else json.dumps(result, ensure_ascii=False, indent=2)
+        )
 
 
 class CollectCommand(ServiceCommand):
@@ -125,7 +127,7 @@ class CollectCommand(ServiceCommand):
             help="导航与滚动前最大等待秒数，覆盖配置",
         )
 
-    async def invoke(self, service: JobHuntService) -> EventLog:
+    async def handle(self, service: JobHuntService) -> EventLog:
         return await service.collect.run(
             state=self.config.browser_storage_state,
             options=self.config.collect,
@@ -161,7 +163,7 @@ class DeliverCommand(ServiceCommand):
             help="打招呼之间最大等待秒数，覆盖配置",
         )
 
-    async def invoke(self, service: JobHuntService) -> EventLog:
+    async def handle(self, service: JobHuntService) -> EventLog:
         return await service.delivery.run(
             state=self.config.browser_storage_state,
             limit=self.config.delivery.limit,
@@ -171,7 +173,7 @@ class DeliverCommand(ServiceCommand):
 
 
 class EvalCommand(ServiceCommand):
-    # AI: 三个 eval 动作参数集完全相同，差异只在 invoke，所以参数声明放在这一层
+    # AI: 三个 eval 动作参数集完全相同，差异只在 handle，所以参数声明放在这一层
     @classmethod
     def add_arguments(cls, parser: argparse.ArgumentParser) -> None:
         parser.add_argument(
@@ -193,7 +195,7 @@ class EvalPendingCommand(EvalCommand):
     name = "pending"
     help = "列出待评估岗位"
 
-    async def invoke(self, service: JobHuntService) -> dict[str, object]:
+    async def handle(self, service: JobHuntService) -> dict[str, object]:
         return service.eval.pending(
             limit=self.config.eval.limit,
             platform=self.config.eval.platform,
@@ -204,7 +206,7 @@ class EvalContextCommand(EvalCommand):
     name = "context"
     help = "组装评估上下文"
 
-    async def invoke(self, service: JobHuntService) -> dict[str, object]:
+    async def handle(self, service: JobHuntService) -> dict[str, object]:
         return service.eval.context(
             limit=self.config.eval.limit,
             platform=self.config.eval.platform,
@@ -215,7 +217,7 @@ class EvalApplyCommand(EvalCommand):
     name = "apply"
     help = "从 stdin 写入评估结果"
 
-    async def invoke(self, service: JobHuntService) -> EventLog:
+    async def handle(self, service: JobHuntService) -> EventLog:
         # AI: 评估结论由 agent 判断后经 stdin 传入，CLI 不做任何推断
         items = TypeAdapter(list[EvaluationItem]).validate_json(sys.stdin.read())
         return service.eval.apply(items=items, event_type="boss.eval")
@@ -225,8 +227,8 @@ class ConfigShowCommand(Command):
     name = "show"
     help = "打印当前生效配置"
 
-    async def run(self) -> None:
-        # AI: 只读配置不碰数据库，因此直接实现 run，不继承 ServiceCommand
+    async def execute(self) -> None:
+        # AI: 只读配置不碰数据库，因此直接实现 execute，不继承 ServiceCommand
         print(self.config.to_toml(), end="")
 
 
@@ -283,7 +285,7 @@ def build_parser() -> argparse.ArgumentParser:
 def resolve_config(args: argparse.Namespace) -> JobHuntOptions:
     # AI: 配置文件只有一个固定位置（CONFIG_TOML_PATH），命令行不再提供选择入口；
     # 命令行只提交真正给出的项，与 TOML 在一次 model_validate 里合成
-    return JobHuntOptions.build(cli_args=_overrides(args))
+    return JobHuntOptions.build(cli_args=_config_overrides(args))
 
 
 def run_cli() -> None:
@@ -295,7 +297,7 @@ def run_cli() -> None:
     logger.add(sys.stderr, level=os.environ.get("LOG_LEVEL", "INFO"))
     config = resolve_config(args)
     command: type[Command] = args.handler
-    asyncio.run(command(args, config).run())
+    asyncio.run(command(args, config).execute())
 
 
 if __name__ == "__main__":

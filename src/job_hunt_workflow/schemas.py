@@ -146,6 +146,10 @@ class EventLog(BaseModel):
         default_factory=dict, description="运行数据，各阶段自行定义内容"
     )
 
+    def __str__(self) -> str:
+        # AI: 运行记录的对外形态就是 JSON，输出格式归模型自己所有，调用方直接 print
+        return self.model_dump_json(indent=2)
+
 
 # AI: LLM 响应只含判断所需字段；selected_resume 是写库配置，不暴露给模型
 class EvaluationItem(BaseModel):
