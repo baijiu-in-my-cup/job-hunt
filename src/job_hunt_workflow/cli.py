@@ -5,17 +5,13 @@ import os
 import pathlib
 import sys
 from abc import ABC, abstractmethod
-from collections.abc import Generator, Sequence
-from contextlib import contextmanager
+from collections.abc import Sequence
 
 from dotenv import load_dotenv
 from loguru import logger
 from pydantic import TypeAdapter
-from sqlalchemy import URL
 
 from job_hunt_workflow.config import WORKSPACE_DIR, JobHuntOptions
-from job_hunt_workflow.database import create_database
-from job_hunt_workflow.database.repositories import Repositories
 from job_hunt_workflow.schemas import EvaluationItem, EventLog
 from job_hunt_workflow.service import JobHuntService
 
@@ -44,16 +40,6 @@ def _overrides(namespace: argparse.Namespace) -> dict[str, object]:
         if isinstance(bucket, dict):
             bucket[field] = value
     return overrides
-
-
-@contextmanager
-def _service(config: JobHuntOptions) -> Generator[JobHuntService]:
-    # AI: 数据库连接与命令同寿命，异常路径也必须断开，否则 sqlite 文件句柄会滞留
-    database = create_database(URL.create("sqlite", database=str(config.db))).connect()
-    try:
-        yield JobHuntService(Repositories(database), WORKSPACE_DIR)
-    finally:
-        database.disconnect()
 
 
 def _emit(result: dict[str, object] | EventLog) -> None:
@@ -99,8 +85,8 @@ class ServiceCommand(Command):
     async def invoke(self, service: JobHuntService) -> dict[str, object] | EventLog: ...
 
     async def run(self) -> None:
-        # AI: 数据库生命周期与输出格式只在这里出现一次，子类只描述执行什么
-        with _service(self.config) as service:
+        # AI: 建连与断开由 JobHuntService 的上下文承担，这里只划定作用域并输出结果
+        with JobHuntService(self.config.db, WORKSPACE_DIR) as service:
             _emit(await self.invoke(service))
 
 
