@@ -37,8 +37,7 @@ class BrowserManager:
         storage_state: pathlib.Path | str | None = None,
     ) -> AsyncGenerator[BrowserContext]:
         if storage_state:
-            # AI: Playwright 写 storage_state 不创建父目录，首次运行会 FileNotFoundError；
-            # AI: 该调用在 finally 里，抛错会盖掉原始异常并跳过清理
+            # AI: Playwright 写 storage_state 不创建父目录，首次运行会 FileNotFoundError
             pathlib.Path(storage_state).parent.mkdir(parents=True, exist_ok=True)
         if storage_state and pathlib.Path(storage_state).is_file():
             browser_context = await self._browser.new_context(
@@ -48,9 +47,10 @@ class BrowserManager:
             browser_context = await self._browser.new_context(no_viewport=True)
         try:
             yield browser_context
-        finally:
             if storage_state:
+                # AI: 放在 try 末尾而不是 finally：异常时不保存，保存失败也就不会顶掉原始异常
                 await browser_context.storage_state(path=storage_state)
+        finally:
             await self._prepare_for_close(browser_context=browser_context)
             await browser_context.close()
 
