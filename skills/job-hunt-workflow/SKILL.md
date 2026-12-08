@@ -72,11 +72,11 @@ uv run python -m job_hunt_workflow config example
 
 `config show` 打印合成后的生效配置（JSON）。路径字段是解析后的最终值，可直接看出数据库、登录态、简历目录落在哪。
 
-`config example` 打印可用的配置键，由模型字段生成：键名、默认值、合法值都只有字段那一份真源，不会与代码漂移。要改配置时按它的注释写 `input/job_hunt-boss.toml`，只取消注释确实要改的项。
+`config example` 打印可以写的配置键及其默认值。要改配置时按它写 `input/job_hunt-boss.toml`，只取消注释确实要改的项。
 
 ### 参数速查
 
-完整参数以 `--help` 为准。默认值只存在于模型字段，这里不重复；需要确认当前生效值时跑 `config show`。
+完整参数以 `--help` 为准；需要确认当前生效值时跑 `config show`。
 
 | 参数 | 适用命令 | 作用 |
 |---|---|---|
@@ -91,7 +91,7 @@ uv run python -m job_hunt_workflow config example
 
 参数名与配置字段同名，归属由所在命令决定：`collect` 的参数写进 `[collect]`，`deliver` 的写进 `[deliver]`，`eval` 的写进 `[eval]`。因此 `--limit` 在 `deliver` 下是投递上限、在 `eval` 下是评估上限，互不影响。
 
-筛选条件（城市、学历、行业、公司规模、经验）只在 TOML 里设置，键与合法值见 `config example`；命令行只覆盖页码、数量、路径与间隔等运行参数。值填错时启动即报错并列出全部合法值，不需要事先背下枚举。
+筛选条件（城市、学历、行业、公司规模、经验）只能写在 TOML 里，命令行只覆盖页码、数量、路径与间隔。值填错会启动即报错并列出合法值。
 
 ## Examples
 
