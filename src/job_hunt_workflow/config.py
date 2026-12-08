@@ -46,7 +46,7 @@ class EvalOptions(BaseModel):
     )
     resume_dir: WorkspacePath = Field(
         default=WORKSPACE_DIR / "input/resume",
-        description="简历 JSON 所在目录，相对路径基于 WORKSPACE_DIR 解析；目录内应只有一份 JSON",
+        description="简历 JSON 所在目录，相对路径基于 WORKSPACE_DIR 解析；目录内有多份时取修改时间最新的一份",
     )
 
 

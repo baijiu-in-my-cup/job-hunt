@@ -39,13 +39,14 @@ DROP_KEYS = {
 
 class ResumeContext:
     def __init__(self, resume_dir: pathlib.Path) -> None:
-        paths = sorted(resume_dir.glob("*.json"))
-        if len(paths) != 1:
-            raise ValueError(
-                f"简历目录应只有一份 JSON，当前 {len(paths)} 份：{resume_dir}"
-            )
-        self.name = paths[0].stem
-        raw = cast(dict[str, object], json.loads(paths[0].read_text(encoding="utf-8")))
+        # AI: 目录里允许多份简历（版本并存），取修改时间最新的一份；一份都没有才报错。
+        # AI: 修改时间相同时按文件名兜底，避免同一次拷贝进来的文件选中结果随文件系统而变
+        paths = list(resume_dir.glob("*.json"))
+        if not paths:
+            raise ValueError(f"简历目录没有 JSON：{resume_dir}")
+        latest = max(paths, key=lambda path: (path.stat().st_mtime, path.name))
+        self.name = latest.stem
+        raw = cast(dict[str, object], json.loads(latest.read_text(encoding="utf-8")))
         self.data = cast(dict[str, object], self._clean(raw))
 
     def to_dict(self) -> dict[str, object]:
