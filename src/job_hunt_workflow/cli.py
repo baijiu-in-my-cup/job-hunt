@@ -1,6 +1,5 @@
 import argparse
 import asyncio
-import json
 import os
 import pathlib
 import sys
@@ -188,19 +187,18 @@ class EvalCommand(ServiceCommand):
         )
 
 
-# TODO:我对eval 模块没有run 刚到一点疑惑。我想规范 输出，都使用event log的pydantic
 class EvalPendingCommand(EvalCommand):
     name = "pending"
     help = "列出待评估岗位"
 
     async def run(self) -> None:
         with self.service() as service:
-            result = service.eval.pending(
+            event = service.eval.pending(
                 limit=self.config.eval.limit,
                 platform=self.config.eval.platform,
+                event_type="boss.eval.pending",
             )
-        # AI: 查询结果是原始数据，没有 EventLog 的 JSON 形态，显式序列化保证输出可被 agent 解析
-        print(json.dumps(result, ensure_ascii=False, indent=2))
+        print(event)
 
 
 class EvalContextCommand(EvalCommand):
@@ -209,13 +207,13 @@ class EvalContextCommand(EvalCommand):
 
     async def run(self) -> None:
         with self.service() as service:
-            result = service.eval.context(
+            event = service.eval.context(
                 limit=self.config.eval.limit,
                 platform=self.config.eval.platform,
                 resume_dir=self.config.eval.resume_dir,
+                event_type="boss.eval.context",
             )
-        # AI: 上下文同样是原始数据，显式序列化，形态与 eval pending 保持一致
-        print(json.dumps(result, ensure_ascii=False, indent=2))
+        print(event)
 
 
 class EvalApplyCommand(EvalCommand):
@@ -227,7 +225,7 @@ class EvalApplyCommand(EvalCommand):
         # 先读完 stdin 再建连，避免数据库连接在等待输入期间被占住
         items = TypeAdapter(list[EvaluationItem]).validate_json(sys.stdin.read())
         with self.service() as service:
-            event = service.eval.apply(items=items, event_type="boss.eval")
+            event = service.eval.apply(items=items, event_type="boss.eval.apply")
         print(event)
 
 

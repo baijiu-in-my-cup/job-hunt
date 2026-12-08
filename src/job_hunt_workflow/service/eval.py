@@ -12,21 +12,35 @@ class EvalService:
     def __init__(self, repositories: Repositories) -> None:
         self.repositories = repositories
 
-    def pending(self, limit: int, platform: str) -> dict[str, object]:
+    def pending(self, limit: int, platform: str, event_type: str) -> EventLog:
+        # AI: 只读动作也产一条 EventLog，让所有命令的 stdout 同构；但它不写 events 表，
+        # 查询不是一次运行，落库只会污染运行历史
+        started_at = datetime.now()
         job_list = self.repositories.jobs.pending_jobs(limit, platform)
-        return {
-            "generated_at": datetime.now().astimezone().isoformat(),
-            "count": len(job_list),
-            "jobs": [job.model_dump(mode="json") for job in job_list],
-        }
+        return EventLog(
+            event_type=event_type,
+            started_at=started_at,
+            finished_at=datetime.now(),
+            data={
+                "count": len(job_list),
+                "jobs": [job.model_dump(mode="json") for job in job_list],
+            },
+        )
 
     def context(
-        self, limit: int, platform: str, resume_dir: pathlib.Path
-    ) -> dict[str, object]:
+        self, limit: int, platform: str, resume_dir: pathlib.Path, event_type: str
+    ) -> EventLog:
         # AI: 简历目录是组装上下文的输入，只有这个动作读文件，所以签名里就地给出，
         # 不让 service 实例长期持有它
+        started_at = datetime.now()
         job_list = self.repositories.jobs.pending_jobs(limit, platform)
-        return LLMContext(resume_dir=resume_dir, jobs=job_list).to_dict()
+        payload = LLMContext(resume_dir=resume_dir, jobs=job_list).to_dict()
+        return EventLog(
+            event_type=event_type,
+            started_at=started_at,
+            finished_at=datetime.now(),
+            data=payload,
+        )
 
     def apply(self, items: list[EvaluationItem], event_type: str) -> EventLog:
         # AI: 投递阶段尚未实现，selected_resume 先留空

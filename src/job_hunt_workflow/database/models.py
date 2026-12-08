@@ -165,7 +165,7 @@ class EventLogModel(MappedBase):
     event_type: Mapped[str] = mapped_column(
         String(64),
         nullable=False,
-        comment="运行类型，格式为 平台.动作，如 boss.collect",
+        comment="运行类型，格式为 平台.命令[.动作]，如 boss.collect、boss.eval.pending",
     )
     started_at: Mapped[str] = mapped_column(
         String(32), nullable=False, comment="运行开始时间，ISO 字符串"
