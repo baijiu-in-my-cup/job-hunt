@@ -9,21 +9,16 @@ from typing import Annotated, Self
 from pydantic import BaseModel, BeforeValidator, ConfigDict, Field
 from pydantic.fields import FieldInfo
 
+from job_hunt_workflow import WORKSPACE_HOME
 from job_hunt_workflow.platforms.boss import ChatOptions
 from job_hunt_workflow.platforms.boss.collect import CollectOptions
 
 
 def _resolve_workspace() -> pathlib.Path:
-    # AI: 环境变量优先（.env 已由包 __init__ 提前加载）；否则从包位置向上找 pyproject.toml。
-    # AI: 不用固定的 parents[N]，避免非 editable 安装时把工作区锚到 site-packages 上
+    # AI: 环境变量优先，用于把数据放到别处；默认固定用户目录，不做任何推断
     if env := os.environ.get("WORKSPACE_DIR"):
         return pathlib.Path(env).resolve()
-    for parent in pathlib.Path(__file__).resolve().parents:
-        if (parent / "pyproject.toml").is_file():
-            return parent
-    raise RuntimeError(
-        "无法定位工作区：未找到 pyproject.toml，请设置 WORKSPACE_DIR 环境变量"
-    )
+    return WORKSPACE_HOME
 
 
 WORKSPACE_DIR = _resolve_workspace()
@@ -117,14 +112,14 @@ class JobHuntConfig(BaseModel):
         return {}
 
 
-EXAMPLE_HEADER = """\
+EXAMPLE_HEADER = f"""\
 # BOSS 岗位采集与投递配置（TOML）
 #
-# 本文件由 `python -m job_hunt_workflow config example` 从模型字段生成，请勿手工维护。
+# 本文件由 `job-hunt-workflow config example` 从模型字段生成，请勿手工维护。
 # 未取消注释的键一律不生效，等同于没有这一行；默认值只存在于模型字段里。
 #
-# 用法：写入 {WORKSPACE_DIR}/input/job_hunt-boss.toml，只取消注释你确实要改的项。
-# 生效顺序：模型默认值 < input/job_hunt-boss.toml < 命令行参数"""
+# 用法：写入 {CONFIG_TOML_PATH}，只取消注释你确实要改的项。
+# 生效顺序：模型默认值 < 配置文件 < 命令行参数"""
 
 
 def _format_default(value: object) -> str:

@@ -16,11 +16,11 @@ uv sync
 uv tool install --editable .
 ```
 
-第二条把 `job-hunt-workflow` 装成全局命令，之后在任何目录都能直接执行。editable 安装指向仓库源码，改代码不必重装，数据也始终落在本仓库的 `output/` 下。
+第二条把 `job-hunt-workflow` 装成全局命令，之后在任何目录都能直接执行。数据与配置都在 `~/.job-hunt-workflow/`，与仓库放在哪无关；editable 安装让改代码后不必重装。
 
 ## 配置
 
-配置文件 `input/job_hunt-boss.toml`，可选；不写则全部用默认值。
+配置文件 `~/.job-hunt-workflow/input/job_hunt-boss.toml`，可选；不写则全部用默认值。
 
 ```bash
 job-hunt-workflow config example   # 可写的键与默认值
