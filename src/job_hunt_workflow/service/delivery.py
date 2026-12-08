@@ -17,7 +17,6 @@ class BossDeliveryService:
         browser_storage_state: pathlib.Path,
         limit: int,
         options: ChatOptions,
-        event_type: str,
     ) -> EventLog:
         # AI: 浏览器生命周期属于 service，CLI 只负责展示 EventLog
         async with (
@@ -31,14 +30,12 @@ class BossDeliveryService:
                 if browser_context.pages
                 else await browser_context.new_page()
             )
-            return await self._run(page, limit, options, event_type)
+            return await self._run(page, limit, options)
 
-    async def _run(
-        self, page: Page, limit: int, options: ChatOptions, event_type: str
-    ) -> EventLog:
+    async def _run(self, page: Page, limit: int, options: ChatOptions) -> EventLog:
         targets = self.repositories.jobs.pending_delivery(limit, "boss")
         event_log: EventLog | None = None
-        async for item in BossPage(page).chat(event_type, targets, options):
+        async for item in BossPage(page).chat(targets, options):
             if isinstance(item, Conversation):
                 self.repositories.conversations.save(item)
                 self.repositories.jobs.mark_action(

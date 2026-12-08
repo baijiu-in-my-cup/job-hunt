@@ -19,7 +19,6 @@ class BossCollectService:
         self,
         browser_storage_state: pathlib.Path,
         options: CollectOptions,
-        event_type: str,
     ) -> EventLog:
         # AI: 浏览器生命周期属于 service，CLI 只负责展示 EventLog
         async with (
@@ -33,18 +32,16 @@ class BossCollectService:
                 if browser_context.pages
                 else await browser_context.new_page()
             )
-            return await self._run(page, options, event_type)
+            return await self._run(page, options)
 
-    async def _run(
-        self, page: Page, options: CollectOptions, event_type: str
-    ) -> EventLog:
+    async def _run(self, page: Page, options: CollectOptions) -> EventLog:
         collected_count = 0
         new_count = 0
         updated_count = 0
         event_log: EventLog | None = None
 
         try:
-            async for item in BossPage(page).collect(event_type, options):
+            async for item in BossPage(page).collect(options):
                 if isinstance(item, JobPosting):
                     result = self.repositories.jobs.upsert(item)
                     collected_count += 1

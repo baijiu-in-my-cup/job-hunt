@@ -58,12 +58,14 @@ class BossPage:
         ).not_to_be_visible()
 
     async def collect(
-        self, event_type: str, options: CollectOptions | None = None
+        self, options: CollectOptions | None = None
     ) -> AsyncIterator[EventLog | JobPosting]:
+        # AI: 事件类型由产出它的地方写死，不接受外部传入——同一个方法只会干同一件事，
+        # 让它可传只会多出一种写错名字却不报错的途径
         options = options or CollectOptions()
         started_at = datetime.now()
         event = EventLog(
-            event_type=event_type,
+            event_type="boss.collect",
             started_at=started_at,
             data={"options": options.model_dump()},
         )
@@ -77,14 +79,13 @@ class BossPage:
 
     async def chat(
         self,
-        event_type: str,
         targets: list[DeliveryTarget],
         options: ChatOptions | None = None,
     ) -> AsyncIterator[EventLog | Conversation]:
         options = options or ChatOptions()
         started_at = datetime.now()
         event = EventLog(
-            event_type=event_type,
+            event_type="boss.deliver",
             started_at=started_at,
             data={"target_count": len(targets)},
         )

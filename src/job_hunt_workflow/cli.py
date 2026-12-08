@@ -124,7 +124,6 @@ class CollectCommand(ServiceCommand):
             event = await service.collect.run(
                 browser_storage_state=self.config.browser_storage_state,
                 options=self.config.collect,
-                event_type="boss.collect",
             )
         print(event)
 
@@ -163,7 +162,6 @@ class DeliverCommand(ServiceCommand):
                 browser_storage_state=self.config.browser_storage_state,
                 limit=self.config.delivery.limit,
                 options=self.config.delivery,
-                event_type="boss.deliver",
             )
         print(event)
 
@@ -196,7 +194,6 @@ class EvalPendingCommand(EvalCommand):
             event = service.eval.pending(
                 limit=self.config.eval.limit,
                 platform=self.config.eval.platform,
-                event_type="boss.eval.pending",
             )
         print(event)
 
@@ -211,7 +208,6 @@ class EvalContextCommand(EvalCommand):
                 limit=self.config.eval.limit,
                 platform=self.config.eval.platform,
                 resume_dir=self.config.eval.resume_dir,
-                event_type="boss.eval.context",
             )
         print(event)
 
@@ -225,7 +221,7 @@ class EvalApplyCommand(EvalCommand):
         # 先读完 stdin 再建连，避免数据库连接在等待输入期间被占住
         items = TypeAdapter(list[EvaluationItem]).validate_json(sys.stdin.read())
         with self.service() as service:
-            event = service.eval.apply(items=items, event_type="boss.eval.apply")
+            event = service.eval.apply(items=items)
         print(event)
 
 

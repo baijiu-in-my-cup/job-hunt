@@ -123,7 +123,7 @@ async def test() -> None:
             from job_hunt_workflow.platforms.boss import BossPage
 
             boss_page = BossPage(page=page)
-            async for data in boss_page.collect("boss.collect"):
+            async for data in boss_page.collect():
                 print(data)
             await page.wait_for_timeout(20_000)
     finally:
