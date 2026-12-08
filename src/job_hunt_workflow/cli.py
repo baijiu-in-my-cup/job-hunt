@@ -280,7 +280,3 @@ def run_cli() -> None:
     config = JobHuntConfig.build(cli_args=args)
     command: type[Command] = args.handler
     asyncio.run(command(args, config).run())
-
-
-if __name__ == "__main__":
-    run_cli()
