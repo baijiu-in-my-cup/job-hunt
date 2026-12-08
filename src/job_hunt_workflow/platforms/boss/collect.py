@@ -3,8 +3,8 @@ import random
 from collections.abc import AsyncIterator, Awaitable
 from urllib.parse import urlparse
 
-from pydantic import BaseModel, Field, model_validator
-from rebrowser_playwright.async_api import Error as PlaywrightError
+from loguru import logger
+from pydantic import BaseModel, ConfigDict, Field, model_validator
 from rebrowser_playwright.async_api import Page, Response
 from rebrowser_playwright.async_api import expect as pw_expect
 
@@ -14,9 +14,11 @@ from .raw_schemas import BossJobListResponse
 
 
 class CollectOptions(BaseModel):
-    cities: str = Field(
+    model_config = ConfigDict(extra="forbid")
+
+    city: str = Field(
         default="广州",
-        description="采集城市中文名；BOSS 搜索 URL 只接受单个城市；合法值：北京/上海/广州/深圳/武汉/西安/杭州/南京/成都/重庆/东莞/佛山/珠海/中山/惠州",
+        description="采集城市中文名；合法值：北京/上海/广州/深圳/武汉/西安/杭州/南京/成都/重庆/东莞/佛山/珠海/中山/惠州",
         json_schema_extra={
             "codes": {
                 "北京": "101010100",
@@ -113,6 +115,11 @@ class CollectOptions(BaseModel):
         le=100,
         description="结束页码（含），必须大于等于 page_start",
     )
+    response_timeout_seconds: float = Field(
+        default=10.0,
+        gt=0.0,
+        description="等待列表接口响应的秒数，超时视为该页采集失败",
+    )
     min_delay_seconds: float = Field(
         default=25.0,
         ge=0.0,
@@ -159,7 +166,7 @@ class CollectOptions(BaseModel):
             raise ValueError("max_card_delay_seconds 不能小于 min_card_delay_seconds")
         if self.page_end < self.page_start:
             raise ValueError("page_end 不能小于 page_start")
-        self._code_of("cities", self.cities)
+        self._code_of("city", self.city)
         if self.education:
             self._code_of("education", self.education)
         if self.industry:
@@ -175,7 +182,7 @@ class CollectOptions(BaseModel):
         # AI: 手写拼接而非 urlencode，保持与 v0 一致：逗号不转义，避免 BOSS 风控差异
         params = {
             "query": "",
-            "city": self._code_of("cities", self.cities),
+            "city": self._code_of("city", self.city),
         }
         if self.experience:
             # AI: BOSS 经验原生多选，实测 experience=104,105 时页面显示"工作经验(2)"
@@ -206,10 +213,8 @@ class CollectWorker:
         self,
         page: Page,
         options: CollectOptions | None = None,
-        timeout: float | None = 10_000,
     ) -> None:
         self.page = page
-        self.timeout = timeout
         self.options: CollectOptions = options or CollectOptions()
         self.target_endpoint_set = {
             "/wapi/zpgeek/search/joblist.json",
@@ -233,27 +238,33 @@ class CollectWorker:
             return
         task = asyncio.create_task(self._snapshot(response))
         self._response_tasks.add(task)
+        # AI: 持有任务引用防止未完成就被 GC 回收；完成后移除，集合只保留仍在跑的。
+        # AI: 用 discard 而非 remove——回调可能重复触发，缺元素时不应报错
         task.add_done_callback(self._response_tasks.discard)
 
     async def _snapshot(self, response: Response) -> None:
+        # AI: 后台任务里抛出的异常没人接收，统一转成 ResponseError 塞进队列，由 _take_response
+        # AI: 在 run() 的调用栈上抛出。只兜 Exception：CancelledError 属于 BaseException，
+        # AI: 在这里被吞掉会让 Ctrl+C 和上层取消失效
         try:
             payload = await response.json()
-        except PlaywrightError as exc:
-            await self._responses.put(
-                ResponseError(f"读取列表响应失败：{exc}", response=response)
-            )
-            return
-        if response.status != 200 or not isinstance(payload, dict):
-            await self._responses.put(ResponseError("响应异常", response=response))
-            return
-        if payload.get("code") != 0:
-            await self._responses.put(
-                ResponseError(
+            if response.status != 200 or not isinstance(payload, dict):
+                raise ResponseError("响应异常", response=response)
+            if payload.get("code") != 0:
+                raise ResponseError(
                     f"业务错误：code={payload.get('code')}", response=response
                 )
+            job_list = BossJobListResponse.model_validate(payload)
+        except ResponseError as exc:
+            await self._responses.put(exc)
+        except Exception as exc:  # noqa: BLE001
+            await self._responses.put(
+                ResponseError(
+                    f"响应处理失败：{type(exc).__name__}: {exc}", response=response
+                )
             )
-            return
-        await self._responses.put(BossJobListResponse.model_validate(payload))
+        else:
+            await self._responses.put(job_list)
 
     async def run(
         self,
@@ -266,17 +277,26 @@ class CollectWorker:
                     # AI: 目标页之前的响应只用来推进滚动位置，不点详情不入库
                     continue
                 for item in response.zp_data.job_list:
-                    job = JobPosting.form_boss(item, collected_from=self.options.url)
+                    job = item.to_job_posting(collected_from=self.options.url)
                     await self._fill_detail(job)
                     yield job
         finally:
             self.page.remove_listener("response", self._on_response)
             if self._response_tasks:
-                await asyncio.gather(*self._response_tasks, return_exceptions=True)
+                # AI: 清理阶段不能抛异常，否则会顶掉真正的失败原因；但也不能静默丢弃，
+                # AI: 留一行 warning 作为最后一道可观测痕迹
+                results = await asyncio.gather(
+                    *self._response_tasks, return_exceptions=True
+                )
+                for result in results:
+                    if isinstance(result, BaseException):
+                        logger.warning(f"响应快照任务未处理异常：{result!r}")
 
     async def _take_page(self, page_index: int) -> BossJobListResponse:
         # AI: 提前触发的响应先落队，队列非空就不再滚动，避免重复翻页
         if self._response_tasks:
+            # AI: 正常流程要抛出——快照任务失败说明这一页拿不到，继续翻页没有意义。
+            # AI: 不加 return_exceptions，与 finally 里的清理路径刻意不同
             await asyncio.gather(*self._response_tasks)
         if self._responses.empty():
             trigger: Awaitable[object] = (
@@ -290,9 +310,11 @@ class CollectWorker:
         return await self._take_response()
 
     async def _take_response(self) -> BossJobListResponse:
-        timeout = None if self.timeout is None else self.timeout / 1000
         try:
-            payload = await asyncio.wait_for(self._responses.get(), timeout=timeout)
+            payload = await asyncio.wait_for(
+                self._responses.get(),
+                timeout=self.options.response_timeout_seconds,
+            )
         except TimeoutError as exc:
             raise TimeoutError("BOSS 列表响应超时") from exc
         if isinstance(payload, BaseException):

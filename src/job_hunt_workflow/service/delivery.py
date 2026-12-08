@@ -1,11 +1,12 @@
 import pathlib
+from datetime import datetime
 
 from rebrowser_playwright.async_api import Page
 
 from job_hunt_workflow.browser_manager import BrowserManager
 from job_hunt_workflow.database.repositories import Repositories
 from job_hunt_workflow.platforms.boss import BossPage, ChatOptions
-from job_hunt_workflow.schemas import Conversation, EventLog
+from job_hunt_workflow.schemas import Trace
 
 
 class BossDeliveryService:
@@ -14,39 +15,42 @@ class BossDeliveryService:
 
     async def run(
         self,
-        state: pathlib.Path,
+        storage_state: pathlib.Path,
+        cdp_endpoint_url: str,
         limit: int,
         options: ChatOptions,
-        event_type: str,
-    ) -> EventLog:
-        # AI: 浏览器生命周期属于 service，CLI 只负责展示 EventLog
-        async with (
-            BrowserManager() as manager,
-            manager.new_browser_context(storage_state=state) as browser_context,
-        ):
-            page = (
-                browser_context.pages[0]
-                if browser_context.pages
-                else await browser_context.new_page()
-            )
-            return await self._run(page, limit, options, event_type)
+    ) -> Trace:
+        trace = Trace(domain="boss.deliver", started_at=datetime.now())
+        self.repositories.traces.save(trace)
+
+        try:
+            async with (
+                BrowserManager(cdp_endpoint_url=cdp_endpoint_url) as manager,
+                manager.new_browser_context(
+                    storage_state=storage_state
+                ) as browser_context,
+            ):
+                page = (
+                    browser_context.pages[0]
+                    if browser_context.pages
+                    else await browser_context.new_page()
+                )
+                trace.data.update(await self._run(page, limit, options))
+        except BaseException as exc:
+            trace.end(exc)
+            self.repositories.traces.save(trace)
+            raise
+
+        trace.end()
+        self.repositories.traces.save(trace)
+        return trace
 
     async def _run(
-        self, page: Page, limit: int, options: ChatOptions, event_type: str
-    ) -> EventLog:
+        self, page: Page, limit: int, options: ChatOptions
+    ) -> dict[str, int]:
         targets = self.repositories.jobs.pending_delivery(limit, "boss")
-        event_log: EventLog | None = None
-        async for item in BossPage(page).chat(event_type, targets, options):
-            if isinstance(item, Conversation):
-                self.repositories.conversations.save(item)
-                self.repositories.jobs.mark_action(
-                    item.platform, item.job_id, item.status
-                )
-                continue
-
-            event_log = item
-            self.repositories.events.save(item)
-
-        if event_log is None:
-            raise RuntimeError("打招呼未产生 EventLog")
-        return event_log
+        data = {"target_count": len(targets), "greeted": 0, "failed": 0}
+        async for conversation in BossPage(page).chat(targets, options):
+            self.repositories.conversations.save(conversation)
+            data[conversation.status] += 1
+        return data

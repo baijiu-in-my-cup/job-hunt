@@ -1,8 +1,8 @@
 from functools import cached_property
 
 from job_hunt_workflow.database.repositories.conversations import ConversationRepository
-from job_hunt_workflow.database.repositories.event_logs import EventLogRepository
 from job_hunt_workflow.database.repositories.jobs import JobRepository
+from job_hunt_workflow.database.repositories.traces import TraceRepository
 from job_hunt_workflow.database.sqlite_engine import Database
 
 
@@ -16,8 +16,8 @@ class Repositories:
         return JobRepository(self.database)
 
     @cached_property
-    def events(self) -> EventLogRepository:
-        return EventLogRepository(self.database)
+    def traces(self) -> TraceRepository:
+        return TraceRepository(self.database)
 
     @cached_property
     def conversations(self) -> ConversationRepository:

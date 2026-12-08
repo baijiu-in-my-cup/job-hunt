@@ -1,4 +1,4 @@
-from sqlalchemy import select
+from sqlalchemy.orm import Session
 
 from job_hunt_workflow.database.models import ConversationModel
 from job_hunt_workflow.database.sqlite_engine import Database
@@ -10,24 +10,36 @@ class ConversationRepository:
         self.database = database
 
     def save(self, conversation: Conversation) -> None:
+        # AI: 一岗一条会话，按主键 upsert；created_at 只在首次插入时写
         with self.database.session() as session:
-            existing = session.get(ConversationModel, conversation.id)
-            values = conversation.model_dump(mode="json", exclude={"id"})
+            existing = self._find(session, conversation.platform, conversation.job_id)
+            values = conversation.model_dump(mode="json")
             if existing is None:
-                session.add(ConversationModel(id=conversation.id, **values))
-            else:
-                for key, value in values.items():
-                    setattr(existing, key, value)
+                session.add(ConversationModel(**values))
+                return
+            values.pop("created_at")
+            for field, value in values.items():
+                setattr(existing, field, value)
 
-    def list_for_job(self, platform: str, job_id: str) -> list[ConversationModel]:
-        # AI: 按岗位查历史会话，避免重复对外动作
+    def create_if_absent(self, conversation: Conversation) -> bool:
+        # AI: 评估建待发会话专用；已存在就原样保留，绝不把已打招呼的会话打回 created
         with self.database.session() as session:
-            stmt = (
-                select(ConversationModel)
-                .where(
-                    ConversationModel.platform == platform,
-                    ConversationModel.job_id == job_id,
-                )
-                .order_by(ConversationModel.created_at.desc())
-            )
-            return list(session.scalars(stmt).all())
+            existing = self._find(session, conversation.platform, conversation.job_id)
+            if existing is not None:
+                return False
+            session.add(ConversationModel(**conversation.model_dump(mode="json")))
+            return True
+
+    def discard_pending(self, platform: str, job_id: str) -> bool:
+        # AI: 重新评估为无意向时撤回待发会话；已打招呼的是历史，不动
+        with self.database.session() as session:
+            existing = self._find(session, platform, job_id)
+            if existing is None or existing.status != "created":
+                return False
+            session.delete(existing)
+            return True
+
+    @staticmethod
+    def _find(session: Session, platform: str, job_id: str) -> ConversationModel | None:
+        # AI: 主键即业务键，get 直接命中，无需构造查询
+        return session.get(ConversationModel, (platform, job_id))
