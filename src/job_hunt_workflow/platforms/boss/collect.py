@@ -115,6 +115,11 @@ class CollectOptions(BaseModel):
         le=100,
         description="结束页码（含），必须大于等于 page_start",
     )
+    response_timeout_seconds: float = Field(
+        default=10.0,
+        gt=0.0,
+        description="等待列表接口响应的秒数，超时视为该页采集失败",
+    )
     min_delay_seconds: float = Field(
         default=25.0,
         ge=0.0,
@@ -208,10 +213,8 @@ class CollectWorker:
         self,
         page: Page,
         options: CollectOptions | None = None,
-        timeout: float | None = 10_000,
     ) -> None:
         self.page = page
-        self.timeout = timeout
         self.options: CollectOptions = options or CollectOptions()
         self.target_endpoint_set = {
             "/wapi/zpgeek/search/joblist.json",
@@ -307,9 +310,11 @@ class CollectWorker:
         return await self._take_response()
 
     async def _take_response(self) -> BossJobListResponse:
-        timeout = None if self.timeout is None else self.timeout / 1000
         try:
-            payload = await asyncio.wait_for(self._responses.get(), timeout=timeout)
+            payload = await asyncio.wait_for(
+                self._responses.get(),
+                timeout=self.options.response_timeout_seconds,
+            )
         except TimeoutError as exc:
             raise TimeoutError("BOSS 列表响应超时") from exc
         if isinstance(payload, BaseException):

@@ -19,11 +19,9 @@ class BossDeliveryService:
         limit: int,
         options: ChatOptions,
     ) -> Trace:
-        # AI: 运行记录覆盖整个 run，浏览器启动失败也要留下记录
         trace = Trace(domain="boss.deliver", started_at=datetime.now())
         self.repositories.traces.save(trace)
 
-        # AI: 浏览器生命周期属于 service，CLI 只负责展示 Trace
         try:
             async with (
                 BrowserManager() as manager,
@@ -38,7 +36,6 @@ class BossDeliveryService:
                 )
                 trace.data.update(await self._run(page, limit, options))
         except BaseException as exc:
-            # AI: 补完记录再原样抛出，避免库里只剩 ended_at 为空的半成品
             trace.end(exc)
             self.repositories.traces.save(trace)
             raise
@@ -50,20 +47,12 @@ class BossDeliveryService:
     async def _run(
         self, page: Page, limit: int, options: ChatOptions
     ) -> dict[str, int]:
-        # AI: _run 的返回值就是 trace.data 的内容
         targets = self.repositories.jobs.pending_delivery(limit, "boss")
-        # AI: 计数取自 action_status 而非 status——status 把 succeeded 与 already_done
-        # 都压成 greeted，从它反推会丢掉"本次是否真的发出"
-        data = {
-            "target_count": len(targets),
-            "succeeded": 0,
-            "already_done": 0,
-            "failed": 0,
-        }
+        data = {"target_count": len(targets), "greeted": 0, "failed": 0}
         async for conversation in BossPage(page).chat(targets, options):
             self.repositories.conversations.save(conversation)
             self.repositories.jobs.mark_action(
                 conversation.platform, conversation.job_id, conversation.status
             )
-            data[conversation.action_status] += 1
+            data[conversation.status] += 1
         return data

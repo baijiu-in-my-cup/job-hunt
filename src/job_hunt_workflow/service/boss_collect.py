@@ -19,8 +19,6 @@ class BossCollectService:
         browser_storage_state: pathlib.Path,
         options: CollectOptions,
     ) -> Trace:
-        # AI: 运行记录覆盖整个 run，浏览器启动失败也要留下记录；平台层只回吐岗位，
-        # domain 与平台绑定，所以由 service 写死
         trace = Trace(
             domain="boss.collect",
             started_at=datetime.now(),
@@ -28,7 +26,6 @@ class BossCollectService:
         )
         self.repositories.traces.save(trace)
 
-        # AI: 浏览器生命周期属于 service，CLI 只负责展示 Trace
         try:
             async with (
                 BrowserManager() as manager,
@@ -43,8 +40,6 @@ class BossCollectService:
                 )
                 trace.data.update(await self._run(page, options))
         except BaseException as exc:
-            # AI: 中断和普通异常都要把已落库的 started 记录补完整，否则库里只剩一条
-            # AI: ended_at 为空的半成品，与"进程仍在运行"无法区分。补完原样抛出
             trace.end(exc)
             self.repositories.traces.save(trace)
             raise
@@ -54,8 +49,6 @@ class BossCollectService:
         return trace
 
     async def _run(self, page: Page, options: CollectOptions) -> dict[str, int]:
-        # AI: _run 的返回值就是 trace.data 的内容——业务循环只产出计数，
-        # 不知道运行记录的存在
         data = {"collected_count": 0, "new_count": 0, "updated_count": 0}
         async for job in BossPage(page).collect(options):
             result = self.repositories.jobs.upsert(job)

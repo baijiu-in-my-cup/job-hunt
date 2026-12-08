@@ -10,14 +10,17 @@ class ConversationRepository:
         self.database = database
 
     def save(self, conversation: Conversation) -> None:
+        # AI: 一岗一条会话，按业务键 upsert；created_at 只在首次插入时写，更新时保留原值
         with self.database.session() as session:
-            existing = session.get(ConversationModel, conversation.id)
-            values = conversation.model_dump(mode="json", exclude={"id"})
+            identity = (conversation.platform, conversation.job_id)
+            existing = session.get(ConversationModel, identity)
+            values = conversation.model_dump(mode="json")
             if existing is None:
-                session.add(ConversationModel(id=conversation.id, **values))
+                session.add(ConversationModel(**values))
             else:
-                for key, value in values.items():
-                    setattr(existing, key, value)
+                values.pop("created_at")
+                for field, value in values.items():
+                    setattr(existing, field, value)
 
     def list_for_job(self, platform: str, job_id: str) -> list[ConversationModel]:
         # AI: 按岗位查历史会话，避免重复对外动作
@@ -28,6 +31,6 @@ class ConversationRepository:
                     ConversationModel.platform == platform,
                     ConversationModel.job_id == job_id,
                 )
-                .order_by(ConversationModel.created_at.desc())
+                .order_by(ConversationModel.updated_at.desc())
             )
             return list(session.scalars(stmt).all())

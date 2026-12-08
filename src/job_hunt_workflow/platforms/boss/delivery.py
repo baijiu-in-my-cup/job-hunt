@@ -1,5 +1,6 @@
 from datetime import datetime
 
+from loguru import logger
 from rebrowser_playwright.async_api import Locator, Page, Response
 from rebrowser_playwright.async_api import expect as pw_expect
 
@@ -21,10 +22,9 @@ class ActionFailure(Exception):
 
 
 class ChatWorker:
-    # AI: 页面稳定等待作为构造入参，避免模块级常量；默认 3 秒覆盖 DOM 渲染
-    def __init__(self, page: Page, settle_ms: int = 3_000) -> None:
+    def __init__(self, page: Page, target: DeliveryTarget) -> None:
         self.page = page
-        self.settle_ms = settle_ms
+        self.target = target
 
     async def _send(
         self,
@@ -33,12 +33,9 @@ class ChatWorker:
         echo_locator: Locator,
         message: str,
     ) -> None:
-        # AI: 逐字输入模拟真人，delay 30ms 接近正常打字速度，避免整段话术耗时过长
         await area_locator.type(message, delay=30)
-        # AI: 发送按钮未输入时 class 含 disabled，用断言表达前置条件
         await pw_expect(send_locator).to_be_enabled()
         await send_locator.click()
-        await self.page.wait_for_timeout(self.settle_ms)
         # AI: 回显确认话术真正进入会话；不加非空断言，BOSS 容器本就有系统文案，非空证明不了发送成功
         await pw_expect(echo_locator).to_contain_text(message[:15])
 
@@ -78,47 +75,53 @@ class ChatWorker:
     ) -> tuple[str, list[ChatMessage]]:
         # AI: 点击即发起 getBossData 和 historyMsg，两个 expect_response 包住，替代常驻监听+队列
         async with (
-            self.page.expect_response(self._is_boss_data, timeout=10_000) as boss_info,
-            self.page.expect_response(self._is_history, timeout=10_000) as history_info,
+            self.page.expect_response(self._is_boss_data) as boss_info,
+            self.page.expect_response(self._is_history) as history_info,
         ):
             await continue_locator.click()
-            await self.page.wait_for_url("**/web/geek/chat**", timeout=15_000)
+            await self.page.wait_for_url("**/web/geek/chat**")
         boss_body = await (await boss_info.value).json()
         actual = boss_body["zpData"]["data"]["encryptJobId"]
         messages = self._parse_messages(await (await history_info.value).json())
         return actual, messages
 
-    async def perform(self, target: DeliveryTarget) -> ChatResult:
-        message = target.greeting_message.strip()
+    async def run(self) -> ChatResult:
+        # AI: 失败一律收成 ChatResult，BossPage.chat 只做编排不接异常。
+        # AI: 只兜 Exception——CancelledError 属于 BaseException，在这里被吞掉会让 Ctrl+C 失效
+        try:
+            return await self._run()
+        except ActionFailure as exc:
+            # AI: 断言失败带整段 call log，截断避免污染 conversations.error
+            return ChatResult(status=exc.status, messages=[], error=str(exc)[:300])
+        except Exception as exc:
+            # AI: 平台 DOM 异常统一落为 failed，避免单个岗位异常中断整批
+            logger.exception("单个岗位打招呼出现异常")
+            return ChatResult(status="failed", messages=[], error=str(exc)[:300])
+
+    async def _run(self) -> ChatResult:
+        message = self.target.greeting_message.strip()
         if not message:
             raise ActionFailure("failed", "缺少招呼话术，请先运行 eval apply")
-        await self.page.goto(target.job_url, wait_until="domcontentloaded")
-        await self.page.wait_for_timeout(self.settle_ms)
+        await self.page.goto(self.target.job_url, wait_until="domcontentloaded")
 
         # AI: 两种入口精确分流，避免正则一次命中导致的模糊定位
         start_locator = self.page.get_by_role("link", name="立即沟通", exact=True)
         continue_locator = self.page.get_by_role("link", name="继续沟通", exact=True)
-        entry_locator = continue_locator.or_(start_locator)
-        try:
-            await pw_expect(entry_locator).to_be_visible(timeout=self.settle_ms)
-        except AssertionError as exc:
-            raise ActionFailure(
-                "failed", "未找到「立即沟通」或「继续沟通」入口"
-            ) from exc
-        # AI: 已等到入口可见，两入口互斥，此时 DOM 计数判断分支没有时序竞态
+        await pw_expect(continue_locator.or_(start_locator)).to_be_visible()
+        # AI: 用 count 判存在而非 is_visible 判可见——存在但尚未渲染完成时，
+        # AI: click 的 actionability 会自动等它可见；而 is_visible 的分流结论无法补救
         if await continue_locator.count():
             return await self._perform_existing(
-                message=message, target=target, continue_locator=continue_locator
+                message=message, continue_locator=continue_locator
             )
         return await self._perform_new(message=message, start_locator=start_locator)
 
     async def _perform_new(self, message: str, start_locator: Locator) -> ChatResult:
         # AI: 首次弹描述框不跳转，不发 historyMsg；发出的话术作为唯一一条消息
         await start_locator.click()
-        await self.page.wait_for_timeout(self.settle_ms)
         modal_input_locator = self.page.get_by_placeholder("请简短描述您的问题")
         # AI: 带超时的断言替代瞬时 is_visible，等待弹框渲染完成
-        await pw_expect(modal_input_locator).to_be_visible(timeout=self.settle_ms)
+        await pw_expect(modal_input_locator).to_be_visible()
         # AI: 弹框发送控件无 button role，沿用 v0 已验证的 .send-message
         await self._send(
             area_locator=modal_input_locator,
@@ -134,14 +137,14 @@ class ChatWorker:
         )
 
     async def _perform_existing(
-        self, message: str, target: DeliveryTarget, continue_locator: Locator
+        self, message: str, continue_locator: Locator
     ) -> ChatResult:
         actual, messages = await self._click_continue(continue_locator)
         # AI: 先按 job_id 精确校验，同名公司/职位也能区分
-        if actual != target.job_id:
+        if actual != self.target.job_id:
             raise ActionFailure(
                 "failed",
-                f"聊天页岗位与目标不符：期望 {target.job_id}，实际 {actual}",
+                f"聊天页岗位与目标不符：期望 {self.target.job_id}，实际 {actual}",
             )
         # AI: #chat-input 是 contenteditable div，ARIA 无精确 name，用 id 唯一定位
         chat_input_locator = self.page.locator("#chat-input")

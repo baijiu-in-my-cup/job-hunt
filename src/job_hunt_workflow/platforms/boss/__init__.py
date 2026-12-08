@@ -3,27 +3,18 @@ import random
 from collections.abc import AsyncIterator
 from datetime import datetime
 
-from loguru import logger
 from pydantic import BaseModel, Field, model_validator
 from rebrowser_playwright.async_api import Page
 from rebrowser_playwright.async_api import expect as pw_expect
 
 from job_hunt_workflow.schemas import (
-    ActionStatus,
-    ChatMessage,
     Conversation,
-    ConversationStatus,
     DeliveryTarget,
     JobPosting,
 )
 
 from .collect import CollectOptions, CollectWorker
-from .delivery import ActionFailure, ChatWorker
-
-
-def _to_conversation_status(action: ActionStatus) -> ConversationStatus:
-    # AI: 动作结果落为会话阶段；already_done 说明此前已打过招呼，会话同样进入 greeted
-    return "greeted" if action in ("succeeded", "already_done") else "failed"
+from .delivery import ChatWorker
 
 
 class ChatOptions(BaseModel):
@@ -73,34 +64,20 @@ class BossPage:
     ) -> AsyncIterator[Conversation]:
         options = options or ChatOptions()
         await self.expect_to_login()
-        chat_worker = ChatWorker(page=self.page)
         for index, target in enumerate(targets):
-            attempted_at = datetime.now()
-            messages: list[ChatMessage] = []
-            try:
-                result = await chat_worker.perform(target)
-                status, messages, error = result.status, result.messages, ""
-            except ActionFailure as exc:
-                # AI: 断言失败带整段 call log，截断避免污染 conversations.error
-                status, error = exc.status, str(exc)[:300]
-            except Exception as exc:
-                # AI: 平台 DOM 异常统一落为 failed，避免单个岗位异常中断整批
-                logger.exception("单个岗位打招呼出现异常")
-                status, error = "failed", str(exc)[:300]
-            ended_at = datetime.now()
+            started_at = datetime.now()
+            result = await ChatWorker(page=self.page, target=target).run()
             yield Conversation(
                 platform=target.platform,
                 job_id=target.job_id,
-                action_type="chat",
-                status=_to_conversation_status(status),
-                action_status=status,
-                attempted_at=attempted_at,
-                ended_at=ended_at,
+                # AI: 会话只记阶段；已发出与此前已发出都落在 greeted，本次是否真发不落库
+                status="failed" if result.status == "failed" else "greeted",
                 decision_reason="列入意向，发送生成的招呼话术",
-                message=target.greeting_message,
-                error=error,
-                messages=messages,
-                created_at=attempted_at,
+                greeting_message=target.greeting_message,
+                error=result.error,
+                messages=result.messages,
+                created_at=started_at,
+                updated_at=datetime.now(),
             )
             if index < len(targets) - 1:
                 await asyncio.sleep(

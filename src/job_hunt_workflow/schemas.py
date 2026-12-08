@@ -163,35 +163,23 @@ class ChatResult(BaseModel):
         description="动作状态：succeeded 已发出 / already_done 此前已发出 / failed 失败"
     )
     messages: list[ChatMessage] = Field(description="动作后的会话消息列表")
+    error: str = Field(default="", description="失败原因，成功时为空")
 
 
 class Conversation(BaseModel):
-    id: str = Field(
-        default_factory=lambda: str(uuid.uuid7()),
-        description="UUID7 会话记录标识",
-    )
+    # AI: 会话一岗一条，platform + job_id 即业务主键；不带代理 id
     platform: str = Field(description="会话所属平台，51job 或 boss")
     job_id: str = Field(description="会话目标岗位的平台内唯一标识")
-    action_type: Literal["chat", "apply"] = Field(
-        description="动作类型：chat 为发起聊天，apply 为投递简历"
-    )
     status: ConversationStatus = Field(
         description="会话状态：created 已建未发 / greeted 已打招呼 / replied 对方已回复 / followed_up 已跟进 / closed 已结束 / failed 建立失败"
     )
-    action_status: ActionStatus = Field(
-        description="本次动作结果：succeeded 已发出 / already_done 此前已发出 / failed 失败；与 status 是两个维度，status 会随会话演进，它固定于动作结束那一刻"
-    )
-    attempted_at: datetime | None = Field(
-        default=None, description="开始执行动作的时间"
-    )
-    ended_at: datetime | None = Field(
-        default=None, description="动作结束时间；失败同样写入"
-    )
     decision_reason: str = Field(default="", description="AI 决策理由摘要")
-    message: str = Field(default="", description="发送给 HR 的招呼话术")
-    external_ref: str = Field(default="", description="平台侧动作回执标识")
-    error: str = Field(default="", description="会话建立失败原因")
+    greeting_message: str = Field(default="", description="发送给 HR 的招呼话术")
+    error: str = Field(
+        default="", description="会话建立失败原因；仅 status 为 failed 时有值"
+    )
     messages: list[ChatMessage] = Field(
         default_factory=list, description="会话消息列表，当前仅记录我方发出的招呼"
     )
-    created_at: datetime = Field(description="会话记录创建时间")
+    created_at: datetime = Field(description="会话首次建立时间")
+    updated_at: datetime = Field(description="会话最近一次变更时间")

@@ -193,50 +193,28 @@ class ConversationModel(MappedBase):
         ),
     )
 
-    id: Mapped[str] = mapped_column(
-        String(36),
-        primary_key=True,
-        default=lambda: str(uuid.uuid7()),
-        comment="UUID7 动作记录标识",
-    )
     platform: Mapped[str] = mapped_column(
-        String(32), nullable=False, comment="动作所属平台，51job 或 boss"
+        String(32), primary_key=True, comment="会话所属平台，51job 或 boss"
     )
     job_id: Mapped[str] = mapped_column(
-        String(64), nullable=False, comment="动作目标岗位的平台内唯一标识"
-    )
-    action_type: Mapped[str] = mapped_column(
-        String(32),
-        nullable=False,
-        comment="动作类型：chat 为发起聊天，apply 为投递简历",
+        String(64), primary_key=True, comment="会话目标岗位的平台内唯一标识"
     )
     status: Mapped[str] = mapped_column(
         String(32),
         nullable=False,
         comment="会话状态：created/greeted/replied/followed_up/closed/failed",
     )
-    action_status: Mapped[str] = mapped_column(
-        String(32),
-        nullable=False,
-        comment="本次动作结果：succeeded/already_done/failed；与 status 是两个维度",
-    )
-    attempted_at: Mapped[str | None] = mapped_column(
-        String(32), nullable=True, comment="开始执行动作的时间，ISO 字符串"
-    )
-    ended_at: Mapped[str | None] = mapped_column(
-        String(32), nullable=True, comment="动作结束时间，ISO 字符串；失败同样写入"
-    )
     decision_reason: Mapped[str] = mapped_column(
         Text, nullable=False, default="", comment="AI 决策理由摘要"
     )
-    message: Mapped[str] = mapped_column(
-        Text, nullable=False, default="", comment="发送给 HR 或投递时附带的文本"
-    )
-    external_ref: Mapped[str] = mapped_column(
-        String(64), nullable=False, default="", comment="平台侧动作回执标识"
+    greeting_message: Mapped[str] = mapped_column(
+        Text, nullable=False, default="", comment="发送给 HR 的招呼话术"
     )
     error: Mapped[str] = mapped_column(
-        Text, nullable=False, default="", comment="动作失败原因"
+        Text,
+        nullable=False,
+        default="",
+        comment="会话建立失败原因；仅 status 为 failed 时有值",
     )
     messages: Mapped[list[dict[str, object]]] = mapped_column(
         JSON,
@@ -245,5 +223,8 @@ class ConversationModel(MappedBase):
         comment="会话消息列表，每条含 sender/content/created_at；当前仅记录我方发出的招呼",
     )
     created_at: Mapped[str] = mapped_column(
-        String(32), nullable=False, comment="会话记录创建时间，ISO 字符串"
+        String(32), nullable=False, comment="会话首次建立时间，ISO 字符串"
+    )
+    updated_at: Mapped[str] = mapped_column(
+        String(32), nullable=False, comment="会话最近一次变更时间，ISO 字符串"
     )
