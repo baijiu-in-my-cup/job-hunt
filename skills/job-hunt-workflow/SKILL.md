@@ -10,17 +10,20 @@ allowed-tools: Bash(uv:*)
 
 ```bash
 # 采集一页，页码由用户指定
-uv run python -m job_hunt_workflow collect --page-start 1 --page-end 1
+uv run python -m job_hunt_workflow collect --collect-page-start 1 --collect-page-end 1
 
 # 查看待评估岗位，再取一次评估上下文
 uv run python -m job_hunt_workflow eval pending
-uv run python -m job_hunt_workflow eval context decide
+uv run python -m job_hunt_workflow eval context
 
 # 把 agent 的判断写成 JSON 数组，从 stdin 传给 apply
 echo '[{"platform":"boss","job_id":"...","interested":true,"greeting_message":"..."}]' | uv run python -m job_hunt_workflow eval apply
 
 # 对有意向岗位打招呼，这是真实对外动作
 uv run python -m job_hunt_workflow deliver --delivery-limit 5
+
+# 查看当前生效配置（默认值与配置文件的合成结果）
+uv run python -m job_hunt_workflow config show
 ```
 
 ## 阶段边界
@@ -37,17 +40,17 @@ uv run python -m job_hunt_workflow deliver --delivery-limit 5
 
 ```bash
 uv run python -m job_hunt_workflow collect
-uv run python -m job_hunt_workflow collect --page-start 1 --page-end 1
-uv run python -m job_hunt_workflow collect --page-start 3 --page-end 3
-uv run python -m job_hunt_workflow collect --page-start 1 --page-end 2
+uv run python -m job_hunt_workflow collect --collect-page-start 1 --collect-page-end 1
+uv run python -m job_hunt_workflow collect --collect-page-start 3 --collect-page-end 3
+uv run python -m job_hunt_workflow collect --collect-page-start 1 --collect-page-end 2
 ```
 
 ### Eval
 
 ```bash
 uv run python -m job_hunt_workflow eval pending
-uv run python -m job_hunt_workflow eval context decide
-uv run python -m job_hunt_workflow eval context decide --eval-limit 5
+uv run python -m job_hunt_workflow eval context
+uv run python -m job_hunt_workflow eval context --eval-limit 5
 echo '<JSON 数组>' | uv run python -m job_hunt_workflow eval apply
 ```
 
@@ -57,21 +60,31 @@ echo '<JSON 数组>' | uv run python -m job_hunt_workflow eval apply
 
 ```bash
 uv run python -m job_hunt_workflow deliver --delivery-limit 5
-uv run python -m job_hunt_workflow deliver --delivery-limit 5 --min-delay 60 --max-delay 120
+uv run python -m job_hunt_workflow deliver --delivery-limit 5 --delivery-min-delay 60 --delivery-max-delay 120
 ```
+
+### Config
+
+```bash
+uv run python -m job_hunt_workflow config show
+```
+
+打印合成后的生效配置，可直接回贴进 `input/job_hunt-boss.toml`。
 
 ### 参数速查
 
-完整参数以 `--help` 为准。常用默认值与内置默认一致：
+完整参数以 `--help` 为准。默认值只存在于模型字段，这里不重复；需要确认当前生效值时跑 `config show`。
 
-| 参数 | 作用 | 默认 |
-|---|---|---|
-| `--page-start` / `--page-end` | 采集页码范围，含两端 | 1 / 1 |
-| `--eval-limit` | 一次评估的岗位数上限 | 5 |
-| `--delivery-limit` | 一次投递的岗位数上限 | 5 |
-| `--min-delay` / `--max-delay` | 投递间隔秒数 | 60 / 120 |
-| `--db` / `--storage-state` | 数据库与浏览器登录态（storage state）路径，覆盖配置 | 见配置 |
-| `--platform` | eval 限定平台，留空表示全部 | 全部 |
+| 参数 | 作用 |
+|---|---|
+| `--collect-page-start` / `--collect-page-end` | 采集页码范围，含两端 |
+| `--collect-min-delay` / `--collect-max-delay` | 采集导航与滚动前的随机等待秒数 |
+| `--eval-limit` | 一次评估的岗位数上限 |
+| `--eval-platform` | eval 限定平台，留空表示全部 |
+| `--delivery-limit` | 一次投递的岗位数上限 |
+| `--delivery-min-delay` / `--delivery-max-delay` | 打招呼之间的随机等待秒数 |
+| `--db` / `--browser-storage-state` | 数据库与浏览器登录态（storage state）路径 |
+| `--env-file` | 额外环境变量文件，覆盖 `.env` 中的同名项 |
 
 筛选条件（城市、学历、行业、公司规模、经验）只在 TOML 里设置，合法值见 `skills/job-hunt-workflow/job_hunt-boss.example.toml` 注释；命令行只覆盖页码、数量、路径与间隔等运行参数。
 
@@ -80,19 +93,19 @@ uv run python -m job_hunt_workflow deliver --delivery-limit 5 --min-delay 60 --m
 ### 只爬一页
 
 ```bash
-uv run python -m job_hunt_workflow collect --page-start 1 --page-end 1
+uv run python -m job_hunt_workflow collect --collect-page-start 1 --collect-page-end 1
 ```
 
 ### 从中间页开始
 
 ```bash
-uv run python -m job_hunt_workflow collect --page-start 3 --page-end 3
+uv run python -m job_hunt_workflow collect --collect-page-start 3 --collect-page-end 3
 ```
 
 ### 评估一批并写回
 
 ```bash
-uv run python -m job_hunt_workflow eval context decide --eval-limit 5
+uv run python -m job_hunt_workflow eval context --eval-limit 5
 
 # agent 逐条判断后
 echo '[{"platform":"boss","job_id":"...","interested":true,"greeting_message":"..."}]' | uv run python -m job_hunt_workflow eval apply
