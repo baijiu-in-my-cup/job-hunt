@@ -9,7 +9,7 @@ from job_hunt_workflow.database import Database
 from job_hunt_workflow.database.repositories import Repositories
 from job_hunt_workflow.service.boss_collect import BossCollectService
 from job_hunt_workflow.service.delivery import BossDeliveryService
-from job_hunt_workflow.service.eval import EvalService
+from job_hunt_workflow.service.evaluation import EvaluationService
 
 
 class JobHuntService:
@@ -32,8 +32,9 @@ class JobHuntService:
         self._database.disconnect()
 
     @cached_property
-    def eval(self) -> EvalService:
-        return EvalService(self.repositories)
+    def eval(self) -> EvaluationService:
+        # AI: 属性名与 CLI 子命令保持一致（eval），实现层用全称避免与内置函数同名
+        return EvaluationService(self.repositories)
 
     @cached_property
     def collect(self) -> BossCollectService:

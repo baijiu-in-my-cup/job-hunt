@@ -93,7 +93,7 @@ class LLMContext:
         }
 
 
-class EvalService:
+class EvaluationService:
     def __init__(self, repositories: Repositories) -> None:
         self.repositories = repositories
 
