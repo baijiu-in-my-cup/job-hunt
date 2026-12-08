@@ -72,15 +72,15 @@ class Command(ABC):
     # AI: 必须实现的方法用 abstractmethod，ty 会在实例化处报错并指出缺哪个方法；
     # 可选覆写的方法给默认实现、不写 abstractmethod，也不写 raise NotImplementedError
     @abstractmethod
-    async def execute(self) -> None: ...
+    async def run(self) -> None: ...
 
 
 class ServiceCommand(Command):
-    # AI: execute 是脚手架（建资源、输出、释放），handle 是业务；与 Django BaseCommand 同形
+    # AI: run 是脚手架（建资源、输出、释放），handle 是业务：run 管整条命令，handle 只管拿到 service 之后那一步
     @abstractmethod
     async def handle(self, service: JobHuntService) -> dict[str, object] | EventLog: ...
 
-    async def execute(self) -> None:
+    async def run(self) -> None:
         # AI: 建连与断开由 JobHuntService 的上下文承担，这里只划定作用域；先断开再输出
         with JobHuntService(self.config.db, WORKSPACE_DIR) as service:
             result = await self.handle(service)
@@ -227,8 +227,8 @@ class ConfigShowCommand(Command):
     name = "show"
     help = "打印当前生效配置"
 
-    async def execute(self) -> None:
-        # AI: 只读配置不碰数据库，因此直接实现 execute，不继承 ServiceCommand
+    async def run(self) -> None:
+        # AI: 只读配置不碰数据库，因此直接实现 run，不继承 ServiceCommand
         print(self.config.to_toml(), end="")
 
 
@@ -297,7 +297,7 @@ def run_cli() -> None:
     logger.add(sys.stderr, level=os.environ.get("LOG_LEVEL", "INFO"))
     config = resolve_config(args)
     command: type[Command] = args.handler
-    asyncio.run(command(args, config).execute())
+    asyncio.run(command(args, config).run())
 
 
 if __name__ == "__main__":
