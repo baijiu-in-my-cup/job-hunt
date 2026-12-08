@@ -20,8 +20,9 @@ WORKSPACE_HOME = pathlib.Path.home() / ".job-hunt-workflow"
 # AI: 必须在下面算 WORKSPACE_DIR 之前执行
 load_dotenv(WORKSPACE_HOME / ".env")
 
+# AI: 环境变量带前缀，避免与其它工具的 WORKSPACE_DIR 撞名；没设就落默认目录
 WORKSPACE_DIR = pathlib.Path(
-    os.environ.get("WORKSPACE_DIR") or WORKSPACE_HOME
+    os.environ.get("JOB_HUNT_WORKSPACE_DIR") or WORKSPACE_HOME
 ).resolve()
 CONFIG_TOML_PATH = WORKSPACE_DIR / "input/job_hunt-boss.toml"
 
