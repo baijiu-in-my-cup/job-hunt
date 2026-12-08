@@ -3,7 +3,7 @@ import random
 from collections.abc import AsyncIterator, Awaitable
 from urllib.parse import urlparse
 
-from pydantic import BaseModel, Field, model_validator
+from pydantic import BaseModel, ConfigDict, Field, model_validator
 from rebrowser_playwright.async_api import Error as PlaywrightError
 from rebrowser_playwright.async_api import Page, Response
 from rebrowser_playwright.async_api import expect as pw_expect
@@ -14,6 +14,8 @@ from .raw_schemas import BossJobListResponse
 
 
 class CollectOptions(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+
     city: str = Field(
         default="广州",
         description="采集城市中文名；合法值：北京/上海/广州/深圳/武汉/西安/杭州/南京/成都/重庆/东莞/佛山/珠海/中山/惠州",

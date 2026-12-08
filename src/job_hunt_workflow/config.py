@@ -3,7 +3,7 @@ import pathlib
 import tomllib
 from typing import Self
 
-from pydantic import BaseModel, Field
+from pydantic import BaseModel, ConfigDict, Field
 
 from job_hunt_workflow.platforms.boss import ChatOptions
 from job_hunt_workflow.platforms.boss.collect import CollectOptions
@@ -15,6 +15,8 @@ CONFIG_TOML_PATH = WORKSPACE_DIR / "input/job_hunt-boss.toml"
 
 
 class EvalOptions(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+
     limit: int = Field(
         default=5,
         ge=1,
@@ -31,6 +33,8 @@ class EvalOptions(BaseModel):
 
 
 class DeliveryOptions(ChatOptions):
+    model_config = ConfigDict(extra="forbid")
+
     limit: int = Field(
         default=5,
         ge=1,
@@ -39,6 +43,9 @@ class DeliveryOptions(ChatOptions):
 
 
 class JobHuntOptions(BaseModel):
+    # AI: 配置键写错或残留旧键（如 cities）时报错而不是静默丢弃，否则用户以为改了其实落到默认值
+    model_config = ConfigDict(extra="forbid")
+
     db: pathlib.Path = Field(
         default=WORKSPACE_DIR / "output/job-data/jobs.db",
         description="SQLite 数据库路径，相对路径基于 WORKSPACE_DIR 解析",
@@ -77,6 +84,7 @@ class JobHuntOptions(BaseModel):
             data = _overlay(data, cli_args)
         return cls.model_validate(data)
 
+    # TODO：一不小心，我觉得你又复杂了，我对to_toml感觉很难受。你有没有更好的方法，在各个pydantic 去定义 dump to toml。
     def to_toml(self) -> str:
         # AI: 只为回贴进配置文件服务，根级字段与各节分开渲染；不引 tomli_w，
         # 避免为一个方向的序列化增加依赖，同时保留模型字段的稳定顺序
