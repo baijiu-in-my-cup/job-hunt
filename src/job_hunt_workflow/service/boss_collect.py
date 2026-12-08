@@ -1,4 +1,3 @@
-import asyncio
 import pathlib
 from datetime import datetime
 
@@ -8,7 +7,7 @@ from job_hunt_workflow.browser_manager import BrowserManager
 from job_hunt_workflow.database.repositories import Repositories
 from job_hunt_workflow.platforms.boss import BossPage
 from job_hunt_workflow.platforms.boss.collect import CollectOptions
-from job_hunt_workflow.schemas import EventLog, JobPosting
+from job_hunt_workflow.schemas import EventLog
 
 
 class BossCollectService:
@@ -35,43 +34,33 @@ class BossCollectService:
             return await self._run(page, options)
 
     async def _run(self, page: Page, options: CollectOptions) -> EventLog:
-        collected_count = 0
-        new_count = 0
-        updated_count = 0
-        event_log: EventLog | None = None
+        # AI: 运行记录由 service 产出并落库，平台层只回吐岗位；event_type 与平台绑定，
+        # 所以写在这里而不是 BossPage
+        event_log = EventLog(
+            event_type="boss.collect",
+            started_at=datetime.now(),
+            data={"options": options.model_dump()},
+        )
+        self.repositories.events.save(event_log)
 
+        counts = {"collected_count": 0, "new_count": 0, "updated_count": 0}
         try:
-            async for item in BossPage(page).collect(options):
-                if isinstance(item, JobPosting):
-                    result = self.repositories.jobs.upsert(item)
-                    collected_count += 1
-                    if result == "new":
-                        new_count += 1
-                    else:
-                        updated_count += 1
-                    continue
-
-                event_log = item
-                if item.finished_at is not None:
-                    item.data.update(
-                        collected_count=collected_count,
-                        new_count=new_count,
-                        updated_count=updated_count,
-                    )
-                self.repositories.events.save(item)
-        except (KeyboardInterrupt, asyncio.CancelledError) as exc:
-            # AI: 中断时把已落库的 started 记录补成完整记录，避免留下无原因的半条 EventLog
-            if event_log is not None:
-                event_log.finished_at = datetime.now()
-                event_log.error = f"运行被中断：{type(exc).__name__}"
-                event_log.data.update(
-                    collected_count=collected_count,
-                    new_count=new_count,
-                    updated_count=updated_count,
-                )
-                self.repositories.events.save(event_log)
+            async for job in BossPage(page).collect(options):
+                result = self.repositories.jobs.upsert(job)
+                counts["collected_count"] += 1
+                counts["new_count" if result == "new" else "updated_count"] += 1
+        except BaseException as exc:
+            # AI: 中断和普通异常都要把已落库的 started 记录补完整，否则库里只剩一条
+            # AI: finished_at 为空的半成品，与"进程仍在运行"无法区分。补完原样抛出
+            name = type(exc).__name__
+            event_log.finished_at = datetime.now()
+            # AI: KeyboardInterrupt/CancelledError 的 str() 为空，只留类型名
+            event_log.error = f"{name}: {exc}" if str(exc) else name
+            event_log.data.update(counts)
+            self.repositories.events.save(event_log)
             raise
 
-        if event_log is None:
-            raise RuntimeError("采集未产生 EventLog")
+        event_log.finished_at = datetime.now()
+        event_log.data.update(counts)
+        self.repositories.events.save(event_log)
         return event_log

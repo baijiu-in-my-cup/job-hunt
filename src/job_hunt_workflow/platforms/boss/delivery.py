@@ -149,7 +149,7 @@ class ChatWorker:
         conversation_locator = self.page.locator(".chat-conversation")
         # AI: 用结构化消息判断话术是否已发过，避免读 DOM 文本并截断匹配
         if any(item.sender == "me" and item.content == message for item in messages):
-            return ChatResult(status="skipped", messages=messages)
+            return ChatResult(status="already_done", messages=messages)
         await self._send(
             area_locator=chat_input_locator,
             send_locator=self.page.get_by_role("button", name="发送"),

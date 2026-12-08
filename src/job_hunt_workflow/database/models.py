@@ -213,6 +213,11 @@ class ConversationModel(MappedBase):
         nullable=False,
         comment="会话状态：created/greeted/replied/followed_up/closed/failed",
     )
+    action_status: Mapped[str] = mapped_column(
+        String(32),
+        nullable=False,
+        comment="本次动作结果：succeeded/already_done/failed；与 status 是两个维度",
+    )
     attempted_at: Mapped[str | None] = mapped_column(
         String(32), nullable=True, comment="开始执行动作的时间，ISO 字符串"
     )

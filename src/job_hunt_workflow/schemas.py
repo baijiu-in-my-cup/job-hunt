@@ -142,13 +142,15 @@ class ChatMessage(BaseModel):
     created_at: datetime = Field(description="消息时间")
 
 
-ActionStatus = Literal["succeeded", "skipped", "failed"]
+# AI: already_done 表示目标状态此前已达成、本次无需重复执行，属于成功的一种；
+# AI: 不用 skipped——那个词在测试框架里是"跳过未执行"，读起来像失败
+ActionStatus = Literal["succeeded", "already_done", "failed"]
 
 
 class ChatResult(BaseModel):
     # AI: 动作结果用模型承载，避免调用方解包 tuple 时错位
     status: ActionStatus = Field(
-        description="动作状态：succeeded 已发出 / skipped 此前已发出 / failed 失败"
+        description="动作状态：succeeded 已发出 / already_done 此前已发出 / failed 失败"
     )
     messages: list[ChatMessage] = Field(description="动作后的会话消息列表")
 
@@ -165,6 +167,9 @@ class Conversation(BaseModel):
     )
     status: ConversationStatus = Field(
         description="会话状态：created 已建未发 / greeted 已打招呼 / replied 对方已回复 / followed_up 已跟进 / closed 已结束 / failed 建立失败"
+    )
+    action_status: ActionStatus = Field(
+        description="本次动作结果：succeeded 已发出 / already_done 此前已发出 / failed 失败；与 status 是两个维度，status 会随会话演进，它固定于动作结束那一刻"
     )
     attempted_at: datetime | None = Field(
         default=None, description="开始执行动作的时间"
