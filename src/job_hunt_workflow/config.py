@@ -15,7 +15,7 @@ if _WORKSPACE_DIR := os.environ.get("WORKSPACE_DIR"):
 CONFIG_TOML_PATH = WORKSPACE_DIR / "input/job_hunt-boss.toml"
 
 
-AbsolutePathField = Annotated[
+WorkspacePath = Annotated[
     pathlib.Path,
     BeforeValidator(lambda v: (WORKSPACE_DIR / v).resolve()),
 ]
@@ -33,7 +33,7 @@ class EvalOptions(BaseModel):
         default="",
         description="限定评估的平台，空字符串表示全部平台",
     )
-    resume_dir: AbsolutePathField = Field(
+    resume_dir: WorkspacePath = Field(
         default=WORKSPACE_DIR / "input/resume",
         description="简历 JSON 所在目录，相对路径基于 WORKSPACE_DIR 解析；目录内应只有一份 JSON",
     )
@@ -53,11 +53,11 @@ class JobHuntConfig(BaseModel):
     # AI: 配置键写错或残留旧键（如 cities）时报错而不是静默丢弃，否则用户以为改了其实落到默认值
     model_config = ConfigDict(extra="forbid")
 
-    db: AbsolutePathField = Field(
+    db: WorkspacePath = Field(
         default=WORKSPACE_DIR / "output/job-data/jobs.db",
         description="SQLite 数据库路径，相对路径基于 WORKSPACE_DIR 解析",
     )
-    browser_storage_state: AbsolutePathField = Field(
+    browser_storage_state: WorkspacePath = Field(
         default=WORKSPACE_DIR / "output/job-data/browser-storage-state/boss.json",
         description="浏览器 storage state（Playwright 登录态）JSON 路径，相对路径基于 WORKSPACE_DIR 解析",
     )
