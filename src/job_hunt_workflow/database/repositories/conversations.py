@@ -10,14 +10,18 @@ class ConversationRepository:
         self.database = database
 
     def save(self, conversation: Conversation) -> None:
-        # AI: 一岗一条会话，按业务键 upsert；created_at 只在首次插入时写，更新时保留原值
+        # AI: 一岗一条会话，按业务键 upsert；id 与 created_at 只在首次插入时写
         with self.database.session() as session:
-            identity = (conversation.platform, conversation.job_id)
-            existing = session.get(ConversationModel, identity)
+            stmt = select(ConversationModel).where(
+                ConversationModel.platform == conversation.platform,
+                ConversationModel.job_id == conversation.job_id,
+            )
+            existing = session.scalars(stmt).first()
             values = conversation.model_dump(mode="json")
             if existing is None:
                 session.add(ConversationModel(**values))
             else:
+                values.pop("id")
                 values.pop("created_at")
                 for field, value in values.items():
                     setattr(existing, field, value)

@@ -72,8 +72,10 @@ class BossPage:
                 job_id=target.job_id,
                 # AI: 会话只记阶段；已发出与此前已发出都落在 greeted，本次是否真发不落库
                 status="failed" if result.status == "failed" else "greeted",
-                decision_reason="列入意向，发送生成的招呼话术",
-                greeting_message=target.greeting_message,
+                # AI: 没发出去的才留着待发内容，发出去或本就发过的都清空
+                pending_message=target.greeting_message
+                if result.status == "failed"
+                else "",
                 error=result.error,
                 messages=result.messages,
                 created_at=started_at,

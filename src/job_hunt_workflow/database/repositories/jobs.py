@@ -1,5 +1,3 @@
-from datetime import datetime
-
 from sqlalchemy import select
 
 from job_hunt_workflow.database.models import JobModel
@@ -66,7 +64,7 @@ class JobRepository:
                     # AI: 失败可重试；发出去但确认失败的，靠 BOSS 会话去重挡重复投递
                     JobModel.action_state.in_(["none", "failed"]),
                 )
-                .order_by(JobModel.evaluated_at.desc())
+                .order_by(JobModel.first_seen_at.desc())
                 .limit(limit)
             )
             rows = list(session.scalars(stmt).all())
@@ -90,7 +88,6 @@ class JobRepository:
             job.action_state = status
 
     def write_evaluations(self, evaluations: list[JobEvaluation]) -> int:
-        evaluated_at = datetime.now().astimezone().isoformat()
         with self.database.session() as session:
             for evaluation in evaluations:
                 job = session.get(JobModel, (evaluation.platform, evaluation.job_id))
@@ -102,5 +99,4 @@ class JobRepository:
                 job.interested = evaluation.interested
                 job.greeting_message = evaluation.greeting_message
                 job.selected_resume = evaluation.selected_resume
-                job.evaluated_at = evaluated_at
         return len(evaluations)

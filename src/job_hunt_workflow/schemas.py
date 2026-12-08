@@ -167,14 +167,19 @@ class ChatResult(BaseModel):
 
 
 class Conversation(BaseModel):
-    # AI: 会话一岗一条，platform + job_id 即业务主键；不带代理 id
+    # AI: 会话是独立实体，自带 UUID；platform + job_id 只是业务唯一键，不随岗位删除
+    id: str = Field(
+        default_factory=lambda: str(uuid.uuid7()),
+        description="UUID7 会话标识",
+    )
     platform: str = Field(description="会话所属平台，51job 或 boss")
-    job_id: str = Field(description="会话目标岗位的平台内唯一标识")
+    job_id: str = Field(description="会话关联岗位的平台内唯一标识")
     status: ConversationStatus = Field(
         description="会话状态：created 已建未发 / greeted 已打招呼 / replied 对方已回复 / followed_up 已跟进 / closed 已结束 / failed 建立失败"
     )
-    decision_reason: str = Field(default="", description="AI 决策理由摘要")
-    greeting_message: str = Field(default="", description="发送给 HR 的招呼话术")
+    pending_message: str = Field(
+        default="", description="已生成待发送的消息；发送成功后并入 messages 并清空"
+    )
     error: str = Field(
         default="", description="会话建立失败原因；仅 status 为 failed 时有值"
     )

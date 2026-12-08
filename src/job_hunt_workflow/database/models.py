@@ -1,6 +1,6 @@
 import uuid
 
-from sqlalchemy import JSON, Boolean, ForeignKeyConstraint, String, Text
+from sqlalchemy import JSON, Boolean, String, Text, UniqueConstraint
 from sqlalchemy.orm import Mapped, mapped_column
 
 from .sqlite_engine import MappedBase
@@ -148,9 +148,6 @@ class JobModel(MappedBase):
         default="",
         comment="阶段一选中的简历名称；51job 投递时即投递用的简历",
     )
-    evaluated_at: Mapped[str | None] = mapped_column(
-        String(32), nullable=True, comment="评估写入时间，ISO 字符串，由 apply 自动生成"
-    )
 
 
 class TraceModel(MappedBase):
@@ -185,30 +182,33 @@ class TraceModel(MappedBase):
 
 class ConversationModel(MappedBase):
     __tablename__ = "conversations"
+    # AI: 会话是独立实体，不随岗位删除；job_id 只做逻辑关联，不设外键
     __table_args__ = (
-        ForeignKeyConstraint(
-            ["platform", "job_id"],
-            ["jobs.platform", "jobs.job_id"],
-            ondelete="CASCADE",
-        ),
+        UniqueConstraint("platform", "job_id", name="uq_conversations_platform_job"),
     )
 
+    id: Mapped[str] = mapped_column(
+        String(36),
+        primary_key=True,
+        default=lambda: str(uuid.uuid7()),
+        comment="UUID7 会话标识",
+    )
     platform: Mapped[str] = mapped_column(
-        String(32), primary_key=True, comment="会话所属平台，51job 或 boss"
+        String(32), nullable=False, comment="会话所属平台，51job 或 boss"
     )
     job_id: Mapped[str] = mapped_column(
-        String(64), primary_key=True, comment="会话目标岗位的平台内唯一标识"
+        String(64), nullable=False, comment="会话关联岗位的平台内唯一标识"
     )
     status: Mapped[str] = mapped_column(
         String(32),
         nullable=False,
         comment="会话状态：created/greeted/replied/followed_up/closed/failed",
     )
-    decision_reason: Mapped[str] = mapped_column(
-        Text, nullable=False, default="", comment="AI 决策理由摘要"
-    )
-    greeting_message: Mapped[str] = mapped_column(
-        Text, nullable=False, default="", comment="发送给 HR 的招呼话术"
+    pending_message: Mapped[str] = mapped_column(
+        Text,
+        nullable=False,
+        default="",
+        comment="已生成待发送的消息；发送成功后并入 messages 并清空",
     )
     error: Mapped[str] = mapped_column(
         Text,
