@@ -2,9 +2,11 @@ import argparse
 import os
 import pathlib
 import tomllib
+from collections.abc import Mapping
 from typing import Annotated, Self
 
 from pydantic import BaseModel, BeforeValidator, ConfigDict, Field
+from pydantic.fields import FieldInfo
 
 from job_hunt_workflow.platforms.boss import ChatOptions
 from job_hunt_workflow.platforms.boss.collect import CollectOptions
@@ -92,6 +94,15 @@ class JobHuntConfig(BaseModel):
             data = merge_overrides(data, overrides)
         return cls.model_validate(data)
 
+    @classmethod
+    def section_fields(cls, name: str) -> Mapping[str, FieldInfo]:
+        # AI: 命令名即配置节名，取该节模型的字段名集合；名字对不上或不是模型时返回空
+        field = cls.model_fields.get(name)
+        annotation = field.annotation if field is not None else None
+        if isinstance(annotation, type) and issubclass(annotation, BaseModel):
+            return annotation.model_fields
+        return {}
+
 
 def merge_overrides(
     base: dict[str, object], overrides: dict[str, object]
@@ -109,22 +120,12 @@ def merge_overrides(
     return merged
 
 
-# AI: 模型字段分两类——BaseModel 类型的是配置节，其余是根级标量（db、browser_storage_state）
-_SECTION_MODELS: dict[str, type[BaseModel]] = {
-    name: annotation
-    for name, field in JobHuntConfig.model_fields.items()
-    if isinstance(annotation := field.annotation, type)
-    and issubclass(annotation, BaseModel)
-}
-
-
 def convert_cli_args_to_overrides(args: argparse.Namespace) -> dict[str, object]:
     # AI: 命令名即配置节名。Namespace 里的键分三类：本节字段归入 [命令名]，顶层字段
     # （db、browser_storage_state）留在顶层，其余（handler/command/action/env_file）
     # 两边都不在，直接跳过
-    command = getattr(args, "command", None)
-    model = _SECTION_MODELS.get(command)
-    fields = model.model_fields if model else {}
+    command: str = getattr(args, "command", "")
+    fields = JobHuntConfig.section_fields(command)
     overrides: dict[str, object] = {}
     section: dict[str, object] = {}
     for dest, value in vars(args).items():
@@ -133,6 +134,6 @@ def convert_cli_args_to_overrides(args: argparse.Namespace) -> dict[str, object]
             section[dest] = value
         elif dest in JobHuntConfig.model_fields:
             overrides[dest] = value
-    if section and command is not None:
+    if section:
         overrides[command] = section
     return overrides
