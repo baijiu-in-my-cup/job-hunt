@@ -10,6 +10,7 @@ from typing import ClassVar
 
 from loguru import logger
 from pydantic import TypeAdapter
+from pydantic import ValidationError as PydanticValidationError
 
 from job_hunt.browser_manager import BrowserManager
 from job_hunt.config import JobHuntConfig, render_example_toml
@@ -295,4 +296,10 @@ def run_cli() -> None:
     logger.add(sys.stderr, level=os.environ.get("LOG_LEVEL", "INFO"))
     config = JobHuntConfig.build(cli_args=args)
     command: type[Command] = args.handler
-    asyncio.run(command(args, config).run())
+    try:
+        asyncio.run(command(args, config).run())
+    # AI: 只收窄输入校验错误，程序自身的 bug 仍保留完整堆栈
+    except PydanticValidationError as exc:
+        for error in exc.errors():
+            print(error["msg"], file=sys.stderr)
+        sys.exit(1)
