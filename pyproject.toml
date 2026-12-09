@@ -26,9 +26,13 @@ build-backend = "uv_build"
 [dependency-groups]
 dev = [
     "pre-commit>=4.7.0",
+    "pytest>=9.2.0",
     "ruff>=0.17.6",
     "ty>=1.2.0",
 ]
+
+[tool.pytest.ini_options]
+testpaths = ["tests"]
 
 [tool.ruff]
 force-exclude = true
@@ -36,6 +40,10 @@ force-exclude = true
 [tool.ruff.lint]
 # AI: loguru 不是标准库 logging，显式声明后 BLE001 才认可 logger.exception 作为兜底异常的合法出口
 logger-objects = ["loguru.logger"]
+
+[tool.ruff.lint.per-file-ignores]
+# AI: pytest 用 assert 表达断言，S101 在测试目录内不成立
+"tests/**" = ["S101"]
 
 [tool.ruff.format]
 quote-style = "double"
