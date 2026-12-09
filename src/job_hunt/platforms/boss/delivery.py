@@ -4,7 +4,7 @@ from loguru import logger
 from rebrowser_playwright.async_api import Locator, Page, Response
 from rebrowser_playwright.async_api import expect as pw_expect
 
-from job_hunt_workflow.schemas import (
+from job_hunt.schemas import (
     ActionStatus,
     ChatMessage,
     ChatResult,

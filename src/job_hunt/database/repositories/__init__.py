@@ -1,9 +1,9 @@
 from functools import cached_property
 
-from job_hunt_workflow.database.repositories.conversations import ConversationRepository
-from job_hunt_workflow.database.repositories.jobs import JobRepository
-from job_hunt_workflow.database.repositories.traces import TraceRepository
-from job_hunt_workflow.database.sqlite_engine import Database
+from job_hunt.database.repositories.conversations import ConversationRepository
+from job_hunt.database.repositories.jobs import JobRepository
+from job_hunt.database.repositories.traces import TraceRepository
+from job_hunt.database.sqlite_engine import Database
 
 
 class Repositories:

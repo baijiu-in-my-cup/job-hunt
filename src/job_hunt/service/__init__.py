@@ -5,11 +5,11 @@ from typing import Self
 
 from sqlalchemy import URL
 
-from job_hunt_workflow.database import Database
-from job_hunt_workflow.database.repositories import Repositories
-from job_hunt_workflow.service.boss_collect import BossCollectService
-from job_hunt_workflow.service.delivery import BossDeliveryService
-from job_hunt_workflow.service.evaluation import EvaluationService
+from job_hunt.database import Database
+from job_hunt.database.repositories import Repositories
+from job_hunt.service.boss_collect import BossCollectService
+from job_hunt.service.delivery import BossDeliveryService
+from job_hunt.service.evaluation import EvaluationService
 
 
 class JobHuntService:

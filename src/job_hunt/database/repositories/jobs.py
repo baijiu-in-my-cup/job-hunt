@@ -1,8 +1,8 @@
 from sqlalchemy import and_, select
 
-from job_hunt_workflow.database.models import ConversationModel, JobModel
-from job_hunt_workflow.database.sqlite_engine import Database
-from job_hunt_workflow.schemas import DeliveryTarget, EvaluationItem, JobPosting
+from job_hunt.database.models import ConversationModel, JobModel
+from job_hunt.database.sqlite_engine import Database
+from job_hunt.schemas import DeliveryTarget, EvaluationItem, JobPosting
 
 # AI: 采集 upsert 不可覆盖的字段：主键与首次采集时间由历史维护，动作/评估字段由各自流程写入
 UPSERT_IMMUTABLE_FIELDS = {

@@ -3,8 +3,8 @@ import pathlib
 from datetime import datetime
 from typing import cast
 
-from job_hunt_workflow.database.repositories import Repositories
-from job_hunt_workflow.schemas import (
+from job_hunt.database.repositories import Repositories
+from job_hunt.schemas import (
     Conversation,
     EvaluationItem,
     JobPosting,
