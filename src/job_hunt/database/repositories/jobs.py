@@ -2,7 +2,7 @@ from sqlalchemy import and_, select
 
 from job_hunt.database.models import ConversationModel, JobModel
 from job_hunt.database.sqlite_engine import Database
-from job_hunt.schemas import DeliveryTarget, EvaluationItem, JobPosting
+from job_hunt.schemas import DeliveryTarget, JobPosting
 
 # AI: 采集 upsert 不可覆盖的字段：主键与首次采集时间由历史维护，动作/评估字段由各自流程写入
 UPSERT_IMMUTABLE_FIELDS = {
@@ -84,15 +84,3 @@ class JobRepository:
             )
             for conversation, job in rows
         ]
-
-    def write_evaluations(self, evaluations: list[EvaluationItem]) -> int:
-        with self.database.session() as session:
-            for evaluation in evaluations:
-                job = session.get(JobModel, (evaluation.platform, evaluation.job_id))
-                if job is None:
-                    raise ValueError(
-                        "岗位不存在，无法写入评估："
-                        f"{evaluation.platform}/{evaluation.job_id}"
-                    )
-                job.interested = evaluation.interested
-        return len(evaluations)

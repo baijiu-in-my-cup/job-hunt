@@ -5,7 +5,6 @@ from typing import cast
 
 from job_hunt.database.repositories import Repositories
 from job_hunt.schemas import (
-    Conversation,
     EvaluationItem,
     JobPosting,
     Trace,
@@ -112,37 +111,13 @@ class EvaluationService:
         )
 
     def apply(self, items: list[EvaluationItem]) -> Trace:
-        # AI: 有意向的顺手建 status=created 的会话——会话就是待发队列，投递阶段不必回读岗位表
         started_at = datetime.now()
-        evaluated_count = self.repositories.jobs.write_evaluations(items)
-        created_count = 0
-        discarded_count = 0
-        for item in items:
-            if not item.interested:
-                if self.repositories.conversations.discard_pending(
-                    item.platform, item.job_id
-                ):
-                    discarded_count += 1
-                continue
-            conversation = Conversation(
-                platform=item.platform,
-                job_id=item.job_id,
-                status="created",
-                pending_message=item.greeting_message,
-                created_at=started_at,
-                updated_at=started_at,
-            )
-            if self.repositories.conversations.create_if_absent(conversation):
-                created_count += 1
+        summary = self.repositories.evaluations.apply(items=items, now=started_at)
         trace = Trace(
             domain="eval.apply",
             started_at=started_at,
             ended_at=datetime.now(),
-            data={
-                "evaluated_count": evaluated_count,
-                "created_count": created_count,
-                "discarded_count": discarded_count,
-            },
+            data=summary.model_dump(),
         )
         self.repositories.traces.save(trace)
         return trace

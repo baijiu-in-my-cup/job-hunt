@@ -21,24 +21,6 @@ class ConversationRepository:
             for field, value in values.items():
                 setattr(existing, field, value)
 
-    def create_if_absent(self, conversation: Conversation) -> bool:
-        # AI: 评估建待发会话专用；已存在就原样保留，绝不把已打招呼的会话打回 created
-        with self.database.session() as session:
-            existing = self._find(session, conversation.platform, conversation.job_id)
-            if existing is not None:
-                return False
-            session.add(ConversationModel(**conversation.model_dump(mode="json")))
-            return True
-
-    def discard_pending(self, platform: str, job_id: str) -> bool:
-        # AI: 重新评估为无意向时撤回待发会话；已打招呼的是历史，不动
-        with self.database.session() as session:
-            existing = self._find(session, platform, job_id)
-            if existing is None or existing.status != "created":
-                return False
-            session.delete(existing)
-            return True
-
     @staticmethod
     def _find(session: Session, platform: str, job_id: str) -> ConversationModel | None:
         # AI: 主键即业务键，get 直接命中，无需构造查询
