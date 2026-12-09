@@ -30,8 +30,8 @@ class EvaluationRepository:
             )
 
         keys = list(latest)
-        created_count = 0
-        discarded_count = 0
+        to_create: list[ConversationModel] = []
+        to_discard: list[ConversationModel] = []
         with self.database.session() as session:
             jobs = {
                 (row.platform, row.job_id): row
@@ -64,7 +64,7 @@ class EvaluationRepository:
                 conversation = conversations.get(key)
                 if item.interested:
                     if conversation is None:
-                        session.add(
+                        to_create.append(
                             ConversationModel(
                                 platform=item.platform,
                                 job_id=item.job_id,
@@ -74,13 +74,15 @@ class EvaluationRepository:
                                 updated_at=now.isoformat(),
                             )
                         )
-                        created_count += 1
                 elif conversation is not None and conversation.status == "created":
-                    session.delete(conversation)
-                    discarded_count += 1
+                    to_discard.append(conversation)
+
+            session.add_all(to_create)
+            for conversation in to_discard:
+                session.delete(conversation)
 
         return EvaluationSummary(
             evaluated_count=len(latest),
-            created_count=created_count,
-            discarded_count=discarded_count,
+            created_count=len(to_create),
+            discarded_count=len(to_discard),
         )
