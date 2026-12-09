@@ -2,7 +2,7 @@ import uuid
 from datetime import datetime
 from typing import Literal, Self, cast
 
-from pydantic import BaseModel, Field
+from pydantic import BaseModel, Field, model_validator
 from sqlalchemy import Table
 
 from .database.models import JobModel
@@ -122,6 +122,15 @@ class EvaluationItem(BaseModel):
     greeting_message: str = Field(
         default="", description="列入意向时生成的打招呼话术，只生成不发送"
     )
+
+    @model_validator(mode="after")
+    def validate_greeting(self) -> Self:
+        # AI: 空话术建出的会话在投递时必然失败，入口拦住比事后返工便宜
+        if self.interested and not self.greeting_message.strip():
+            raise ValueError(
+                f"interested 为真时必须给出话术：{self.platform}/{self.job_id}"
+            )
+        return self
 
 
 class DeliveryTarget(BaseModel):
