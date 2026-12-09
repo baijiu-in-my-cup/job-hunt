@@ -1,9 +1,8 @@
 import asyncio
-import random
 from collections.abc import AsyncIterator
 from datetime import datetime
 
-from pydantic import BaseModel, Field, model_validator
+from pydantic import BaseModel, Field
 from rebrowser_playwright.async_api import Page
 from rebrowser_playwright.async_api import expect as pw_expect
 
@@ -14,26 +13,15 @@ from job_hunt.schemas import (
 )
 
 from .collect import CollectOptions, CollectWorker
+from .delay import DelayRange
 from .delivery import ChatWorker
 
 
 class ChatOptions(BaseModel):
-    min_delay_seconds: float = Field(
-        default=60.0,
-        ge=0.0,
-        description="打招呼之间的最小随机等待秒数，BOSS 风控严格，不建议低于 60",
+    greeting: DelayRange = Field(
+        default_factory=lambda: DelayRange(min_seconds=60.0, max_seconds=120.0),
+        description="打招呼之间的随机等待区间（秒）；BOSS 风控严格，不建议最小值低于 60",
     )
-    max_delay_seconds: float = Field(
-        default=120.0,
-        ge=0.0,
-        description="打招呼之间的最大随机等待秒数，必须大于等于 min_delay_seconds",
-    )
-
-    @model_validator(mode="after")
-    def validate_ranges(self) -> ChatOptions:
-        if self.max_delay_seconds < self.min_delay_seconds:
-            raise ValueError("max_delay_seconds 不能小于 min_delay_seconds")
-        return self
 
 
 class BossPage:
@@ -85,6 +73,4 @@ class BossPage:
                 updated_at=datetime.now(),
             )
             if index < len(targets) - 1:
-                await asyncio.sleep(
-                    random.uniform(options.min_delay_seconds, options.max_delay_seconds)
-                )
+                await asyncio.sleep(options.greeting.sample())

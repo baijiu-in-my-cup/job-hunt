@@ -110,10 +110,8 @@ class JobHuntConfig(BaseModel):
     def section_fields(cls, name: str) -> Mapping[str, FieldInfo]:
         # AI: 按节名取该节模型的字段；名字对不上或不是模型时返回空
         field = cls.model_fields.get(name)
-        annotation = field.annotation if field is not None else None
-        if isinstance(annotation, type) and issubclass(annotation, BaseModel):
-            return annotation.model_fields
-        return {}
+        model = _model_of(field) if field is not None else None
+        return model.model_fields if model is not None else {}
 
 
 EXAMPLE_HEADER = f"""\
@@ -138,29 +136,56 @@ def _format_default(value: object) -> str:
     return json.dumps(value, ensure_ascii=False)
 
 
-def _field_lines(name: str, field: FieldInfo) -> list[str]:
-    default = _format_default(field.get_default(call_default_factory=True))
+def _model_of(field: FieldInfo) -> type[BaseModel] | None:
+    annotation = field.annotation
+    if isinstance(annotation, type) and issubclass(annotation, BaseModel):
+        return annotation
+    return None
+
+
+def _field_lines(name: str, field: FieldInfo, value: object) -> list[str]:
+    default = _format_default(value)
     note = [f"# {field.description}"] if field.description else []
     return [*note, f"# {name} = {default}"]
 
 
+def _render_section(
+    prefix: str,
+    model: type[BaseModel],
+    description: str,
+    instance: BaseModel,
+) -> list[str]:
+    # AI: 父表的键必须排在子表之前，否则 TOML 会把它解析成子表的键
+    scalars: list[str] = []
+    nested: list[str] = []
+    for name, field in model.model_fields.items():
+        # AI: 默认值取自实例而非字段，否则嵌套模型的类级默认会盖掉 default_factory
+        value = getattr(instance, name)
+        sub = _model_of(field)
+        if sub is None:
+            scalars.extend(["", *_field_lines(name, field, value)])
+        else:
+            nested.extend(
+                _render_section(f"{prefix}.{name}", sub, field.description or "", value)
+            )
+    return ["", "# " + "=" * 60, f"# {description}", f"[{prefix}]", *scalars, *nested]
+
+
 def render_example_toml() -> str:
     # AI: 顶层字段整体先输出、节后输出，与两者在 model_fields 中的顺序无关
+    instance = JobHuntConfig()
     top: list[str] = []
-    sections: list[list[str]] = []
-    for name, field in JobHuntConfig.model_fields.items():
-        fields = JobHuntConfig.section_fields(name)
-        if fields:
-            block = ["", "# " + "=" * 60, f"# {field.description or ''}", f"[{name}]"]
-            for key, item in fields.items():
-                block.extend(["", *_field_lines(key, item)])
-            sections.append(block)
+    sections: list[str] = []
+    for name, field in instance.model_fields.items():
+        value = getattr(instance, name)
+        model = _model_of(field)
+        if model is None:
+            top.extend(["", *_field_lines(name, field, value)])
         else:
-            top.extend(["", *_field_lines(name, field)])
-    blocks = [EXAMPLE_HEADER, *top]
-    for block in sections:
-        blocks.extend(block)
-    return "\n".join(blocks) + "\n"
+            sections.extend(
+                _render_section(name, model, field.description or "", value)
+            )
+    return "\n".join([EXAMPLE_HEADER, *top, *sections]) + "\n"
 
 
 def merge_overrides(

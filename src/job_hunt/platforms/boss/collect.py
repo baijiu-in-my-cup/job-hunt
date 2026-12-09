@@ -1,5 +1,4 @@
 import asyncio
-import random
 from collections.abc import AsyncIterator, Awaitable
 from urllib.parse import urlparse
 
@@ -10,6 +9,7 @@ from rebrowser_playwright.async_api import expect as pw_expect
 
 from job_hunt.schemas import JobPosting
 
+from .delay import DelayRange
 from .raw_schemas import BossJobListResponse
 
 
@@ -120,29 +120,13 @@ class CollectOptions(BaseModel):
         gt=0.0,
         description="等待列表接口响应的秒数，超时视为该页采集失败",
     )
-    min_delay_seconds: float = Field(
-        default=25.0,
-        ge=0.0,
-        le=60.0,
-        description="导航与滚动前的最小随机等待秒数；BOSS 风控严格，不建议低于 25",
+    next_page: DelayRange = Field(
+        default_factory=lambda: DelayRange(min_seconds=25.0, max_seconds=45.0),
+        description="进入下一页前的随机等待区间（秒），涵盖首屏导航与后续滚动加载；BOSS 风控严格，不建议最小值低于 25",
     )
-    max_delay_seconds: float = Field(
-        default=45.0,
-        ge=0.0,
-        le=60.0,
-        description="导航与滚动前的最大随机等待秒数，必须大于等于 min_delay_seconds",
-    )
-    min_card_delay_seconds: float = Field(
-        default=2.0,
-        ge=0.0,
-        le=30.0,
-        description="每次点击岗位卡片前的最小随机等待秒数，避免机械连续点击",
-    )
-    max_card_delay_seconds: float = Field(
-        default=5.0,
-        ge=0.0,
-        le=30.0,
-        description="每次点击岗位卡片前的最大随机等待秒数，必须大于等于 min_card_delay_seconds",
+    card_click: DelayRange = Field(
+        default_factory=lambda: DelayRange(min_seconds=2.0, max_seconds=5.0),
+        description="点击岗位卡片前的随机等待区间（秒），避免机械连续点击",
     )
 
     def _code_of(self, field_name: str, value: str) -> str:
@@ -160,10 +144,11 @@ class CollectOptions(BaseModel):
 
     @model_validator(mode="after")
     def validate_ranges(self) -> CollectOptions:
-        if self.max_delay_seconds < self.min_delay_seconds:
-            raise ValueError("max_delay_seconds 不能小于 min_delay_seconds")
-        if self.max_card_delay_seconds < self.min_card_delay_seconds:
-            raise ValueError("max_card_delay_seconds 不能小于 min_card_delay_seconds")
+        # AI: min<=max 由 DelayRange 保证，这里只管按用途的上限
+        if self.next_page.max_seconds > 60:
+            raise ValueError("next_page 的最大值不能超过 60 秒")
+        if self.card_click.max_seconds > 30:
+            raise ValueError("card_click 的最大值不能超过 30 秒")
         if self.page_end < self.page_start:
             raise ValueError("page_end 不能小于 page_start")
         self._code_of("city", self.city)
@@ -317,12 +302,7 @@ class CollectWorker:
         return payload
 
     async def _fill_detail(self, job: JobPosting) -> None:
-        await asyncio.sleep(
-            random.uniform(
-                self.options.min_card_delay_seconds,
-                self.options.max_card_delay_seconds,
-            )
-        )
+        await asyncio.sleep(self.options.card_click.sample())
         await self.page.locator(
             f'.job-card-wrap:has(a.job-name[href*="{job.job_id}"]) a.job-name'
         ).click()
