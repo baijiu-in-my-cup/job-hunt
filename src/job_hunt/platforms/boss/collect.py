@@ -254,6 +254,9 @@ class CollectWorker:
         try:
             for page_index in range(1, self.options.page_end + 1):
                 response = await self._take_page(page_index)
+                # AI: 间隔落在两次取页之间，首屏导航前与末页取完后都不空等
+                if page_index < self.options.page_end:
+                    await asyncio.sleep(self.options.next_page_interval.sample())
                 if page_index < self.options.page_start:
                     # AI: 目标页之前的响应只用来推进滚动位置，不点详情不入库
                     continue
@@ -277,8 +280,6 @@ class CollectWorker:
         if self._response_tasks:
             # AI: 快照任务失败说明这一页拿不到，正常流程要抛出，故不加 return_exceptions
             await asyncio.gather(*self._response_tasks)
-        # AI: 每次取页都等一轮，goto、滚动与 page_start 之前的跳过页走同一条路径
-        await asyncio.sleep(self.options.next_page_interval.sample())
         if self._responses.empty():
             trigger: Awaitable[object] = (
                 self.page.goto(self.options.url, wait_until="domcontentloaded")

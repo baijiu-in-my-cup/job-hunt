@@ -12,27 +12,42 @@ def _make_worker(next_page_interval: TimeInterval) -> CollectWorker:
     return CollectWorker(page, CollectOptions(next_page_interval=next_page_interval))
 
 
-def test_take_page_waits_on_every_page() -> None:
-    # AI: 队列预填后 _take_page 不触发导航，等待仍要发生，否则连续页间隔失控
-    worker = _make_worker(TimeInterval(min_seconds=0.01, max_seconds=0.02))
-    sleeps: list[float] = []
-
+def _run_scenario(worker: CollectWorker, sleeps: list[float]) -> None:
     async def fake_sleep(seconds: float) -> None:
         sleeps.append(seconds)
+
+    response = MagicMock()
+    response.zp_data.job_list = []
 
     async def scenario() -> None:
         with (
             patch("job_hunt.platforms.boss.collect.asyncio.sleep", new=fake_sleep),
-            patch.object(
-                CollectWorker, "_take_response", new=AsyncMock(return_value=None)
-            ),
+            patch.object(CollectWorker, "_take_page", new=AsyncMock(return_value=response)),
         ):
-            for page_index in (1, 2, 3):
-                await worker._take_page(page_index)
+            async for _ in worker.run():
+                pass
 
     asyncio.run(scenario())
-    assert len(sleeps) == 3
+
+
+def test_run_waits_between_pages_only() -> None:
+    # AI: 首屏导航前与末页取完都不等，间隔只落在两次取页之间
+    worker = _make_worker(TimeInterval(min_seconds=0.01, max_seconds=0.02))
+    worker.options.page_end = 3
+    sleeps: list[float] = []
+    _run_scenario(worker, sleeps)
+    assert len(sleeps) == 2
     assert all(0.01 <= value <= 0.02 for value in sleeps)
+
+
+def test_run_still_waits_before_skipped_pages() -> None:
+    # AI: page_start 之前的页只滚动不采集，间隔照样要等，否则连续滚动零间隔
+    worker = _make_worker(TimeInterval(min_seconds=0.01, max_seconds=0.02))
+    worker.options.page_start = 2
+    worker.options.page_end = 3
+    sleeps: list[float] = []
+    _run_scenario(worker, sleeps)
+    assert len(sleeps) == 2
 
 
 def test_next_page_interval_can_be_disabled() -> None:
