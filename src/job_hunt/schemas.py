@@ -23,17 +23,6 @@ class TimeInterval(BaseModel):
         description="间隔的上界秒数，必须大于等于 min_seconds",
     )
 
-    @model_validator(mode="before")
-    @classmethod
-    def _accept_pair(cls, data: object) -> object:
-        # AI: 命令行用 --next-page-interval 25 45 传一对值，这里统一成字段字典
-        if isinstance(data, list | tuple):
-            if len(data) != 2:
-                raise ValueError("间隔需要两个值：最小秒数、最大秒数")
-            low, high = data
-            return {"min_seconds": low, "max_seconds": high}
-        return data
-
     @model_validator(mode="after")
     def validate_range(self) -> TimeInterval:
         if self.max_seconds < self.min_seconds:

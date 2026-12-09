@@ -39,15 +39,50 @@ def test_build_rejects_unknown_key(tmp_path: pathlib.Path) -> None:
         JobHuntConfig.build(toml_path=toml_path)
 
 
-def test_cli_pair_overrides_interval(tmp_path: pathlib.Path) -> None:
-    # AI: --next-page-interval 10 20 落到 Namespace 是一对值，TimeInterval 需按 min/max 拆开
-    cli_args = argparse.Namespace(section="collect", next_page_interval=[10.0, 20.0])
+def test_cli_override_does_not_touch_interval(tmp_path: pathlib.Path) -> None:
+    # AI: 间隔只走配置文件，命令行没有对应参数，采集页码覆盖不应波及间隔
+    cli_args = argparse.Namespace(section="collect", page_end=3)
     config = JobHuntConfig.build(toml_path=tmp_path / "missing.toml", cli_args=cli_args)
+    assert config.collect.page_end == 3
+    assert config.collect.next_page_interval.min_seconds == 25.0
+
+
+def test_toml_sets_interval(tmp_path: pathlib.Path) -> None:
+    toml_path = tmp_path / "job_hunt-boss.toml"
+    toml_path.write_text(
+        "[collect.next_page_interval]\nmin_seconds = 10.0\nmax_seconds = 20.0\n",
+        encoding="utf-8",
+    )
+    config = JobHuntConfig.build(toml_path=toml_path)
     assert config.collect.next_page_interval.min_seconds == 10.0
     assert config.collect.next_page_interval.max_seconds == 20.0
 
 
-def test_cli_pair_rejects_inverted_range(tmp_path: pathlib.Path) -> None:
-    cli_args = argparse.Namespace(section="collect", next_page_interval=[45.0, 25.0])
+def test_toml_rejects_inverted_interval(tmp_path: pathlib.Path) -> None:
+    toml_path = tmp_path / "job_hunt-boss.toml"
+    toml_path.write_text(
+        "[collect.next_page_interval]\nmin_seconds = 45.0\nmax_seconds = 25.0\n",
+        encoding="utf-8",
+    )
     with pytest.raises(ValidationError):
-        JobHuntConfig.build(toml_path=tmp_path / "missing.toml", cli_args=cli_args)
+        JobHuntConfig.build(toml_path=toml_path)
+
+
+def test_collect_interval_upper_bound(tmp_path: pathlib.Path) -> None:
+    toml_path = tmp_path / "job_hunt-boss.toml"
+    toml_path.write_text(
+        "[collect.next_page_interval]\nmin_seconds = 30.0\nmax_seconds = 120.0\n",
+        encoding="utf-8",
+    )
+    with pytest.raises(ValidationError):
+        JobHuntConfig.build(toml_path=toml_path)
+
+
+def test_greeting_interval_upper_bound(tmp_path: pathlib.Path) -> None:
+    toml_path = tmp_path / "job_hunt-boss.toml"
+    toml_path.write_text(
+        "[deliver.greeting_interval]\nmin_seconds = 60.0\nmax_seconds = 600.0\n",
+        encoding="utf-8",
+    )
+    with pytest.raises(ValidationError):
+        JobHuntConfig.build(toml_path=toml_path)

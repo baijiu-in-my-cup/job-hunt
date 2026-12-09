@@ -2,7 +2,7 @@ import asyncio
 from collections.abc import AsyncIterator
 from datetime import datetime
 
-from pydantic import BaseModel, Field
+from pydantic import BaseModel, Field, model_validator
 from rebrowser_playwright.async_api import Page
 from rebrowser_playwright.async_api import expect as pw_expect
 
@@ -22,6 +22,13 @@ class ChatOptions(BaseModel):
         default_factory=lambda: TimeInterval(min_seconds=60.0, max_seconds=120.0),
         description="打招呼之间的随机等待区间（秒）；BOSS 风控严格，不建议最小值低于 60",
     )
+
+    @model_validator(mode="after")
+    def validate_interval(self) -> ChatOptions:
+        # AI: 间隔只从配置文件来，上限防的是手写离谱值，不是日常调参
+        if self.greeting_interval.max_seconds > 300:
+            raise ValueError("greeting_interval 的最大值不能超过 300 秒")
+        return self
 
 
 class BossPage:
