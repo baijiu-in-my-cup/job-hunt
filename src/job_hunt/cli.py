@@ -88,10 +88,10 @@ class CollectCommand(ServiceCommand):
             help="结束页码（含），覆盖配置",
         )
         parser.add_argument(
-            "--next-page-delay",
+            "--next-page-interval",
             type=float,
             nargs=2,
-            dest="next_page",
+            dest="next_page_interval",
             default=argparse.SUPPRESS,
             metavar=("MIN", "MAX"),
             help="进入下一页前的随机等待区间（秒），如 25 45，覆盖配置",
@@ -123,10 +123,10 @@ class DeliverCommand(ServiceCommand):
             help="一次投递的岗位数上限，覆盖配置",
         )
         parser.add_argument(
-            "--greeting-delay",
+            "--greeting-interval",
             type=float,
             nargs=2,
-            dest="greeting",
+            dest="greeting_interval",
             default=argparse.SUPPRESS,
             metavar=("MIN", "MAX"),
             help="打招呼之间的随机等待区间（秒），如 60 120，覆盖配置；BOSS 不建议最小值低于 60",

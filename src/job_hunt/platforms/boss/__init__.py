@@ -10,16 +10,16 @@ from job_hunt.schemas import (
     Conversation,
     DeliveryTarget,
     JobPosting,
+    TimeInterval,
 )
 
 from .collect import CollectOptions, CollectWorker
-from .delay import DelayRange
 from .delivery import ChatWorker
 
 
 class ChatOptions(BaseModel):
-    greeting: DelayRange = Field(
-        default_factory=lambda: DelayRange(min_seconds=60.0, max_seconds=120.0),
+    greeting_interval: TimeInterval = Field(
+        default_factory=lambda: TimeInterval(min_seconds=60.0, max_seconds=120.0),
         description="打招呼之间的随机等待区间（秒）；BOSS 风控严格，不建议最小值低于 60",
     )
 
@@ -73,4 +73,4 @@ class BossPage:
                 updated_at=datetime.now(),
             )
             if index < len(targets) - 1:
-                await asyncio.sleep(options.greeting.sample())
+                await asyncio.sleep(options.greeting_interval.sample())

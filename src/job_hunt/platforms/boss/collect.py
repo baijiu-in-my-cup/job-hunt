@@ -7,9 +7,8 @@ from pydantic import BaseModel, ConfigDict, Field, model_validator
 from rebrowser_playwright.async_api import Page, Response
 from rebrowser_playwright.async_api import expect as pw_expect
 
-from job_hunt.schemas import JobPosting
+from job_hunt.schemas import JobPosting, TimeInterval
 
-from .delay import DelayRange
 from .raw_schemas import BossJobListResponse
 
 
@@ -120,12 +119,12 @@ class CollectOptions(BaseModel):
         gt=0.0,
         description="等待列表接口响应的秒数，超时视为该页采集失败",
     )
-    next_page: DelayRange = Field(
-        default_factory=lambda: DelayRange(min_seconds=25.0, max_seconds=45.0),
+    next_page_interval: TimeInterval = Field(
+        default_factory=lambda: TimeInterval(min_seconds=25.0, max_seconds=45.0),
         description="进入下一页前的随机等待区间（秒），涵盖首屏导航与后续滚动加载；BOSS 风控严格，不建议最小值低于 25",
     )
-    card_click: DelayRange = Field(
-        default_factory=lambda: DelayRange(min_seconds=2.0, max_seconds=5.0),
+    card_click_interval: TimeInterval = Field(
+        default_factory=lambda: TimeInterval(min_seconds=2.0, max_seconds=5.0),
         description="点击岗位卡片前的随机等待区间（秒），避免机械连续点击",
     )
 
@@ -144,11 +143,11 @@ class CollectOptions(BaseModel):
 
     @model_validator(mode="after")
     def validate_ranges(self) -> CollectOptions:
-        # AI: min<=max 由 DelayRange 保证，这里只管按用途的上限
-        if self.next_page.max_seconds > 60:
-            raise ValueError("next_page 的最大值不能超过 60 秒")
-        if self.card_click.max_seconds > 30:
-            raise ValueError("card_click 的最大值不能超过 30 秒")
+        # AI: min<=max 由 TimeInterval 保证，这里只管按用途的上限
+        if self.next_page_interval.max_seconds > 60:
+            raise ValueError("next_page_interval 的最大值不能超过 60 秒")
+        if self.card_click_interval.max_seconds > 30:
+            raise ValueError("card_click_interval 的最大值不能超过 30 秒")
         if self.page_end < self.page_start:
             raise ValueError("page_end 不能小于 page_start")
         self._code_of("city", self.city)
@@ -279,7 +278,7 @@ class CollectWorker:
             # AI: 快照任务失败说明这一页拿不到，正常流程要抛出，故不加 return_exceptions
             await asyncio.gather(*self._response_tasks)
         # AI: 每次取页都等一轮，goto、滚动与 page_start 之前的跳过页走同一条路径
-        await asyncio.sleep(self.options.next_page.sample())
+        await asyncio.sleep(self.options.next_page_interval.sample())
         if self._responses.empty():
             trigger: Awaitable[object] = (
                 self.page.goto(self.options.url, wait_until="domcontentloaded")
@@ -304,7 +303,7 @@ class CollectWorker:
         return payload
 
     async def _fill_detail(self, job: JobPosting) -> None:
-        await asyncio.sleep(self.options.card_click.sample())
+        await asyncio.sleep(self.options.card_click_interval.sample())
         await self.page.locator(
             f'.job-card-wrap:has(a.job-name[href*="{job.job_id}"]) a.job-name'
         ).click()
