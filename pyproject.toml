@@ -1,5 +1,5 @@
 [project]
-name = "job-hunt-workflow"
+name = "job-hunt"
 version = "0.1.0"
 description = "BOSS 直聘岗位采集、AI 评估与打招呼投递"
 readme = "README.md"
@@ -17,7 +17,7 @@ dependencies = [
 ]
 
 [project.scripts]
-job-hunt-workflow = "job_hunt_workflow.cli:run_cli"
+job-hunt = "job_hunt.cli:run_cli"
 
 [build-system]
 requires = ["uv_build>=0.13.5,<0.14.0"]

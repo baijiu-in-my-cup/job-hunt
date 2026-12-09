@@ -11,10 +11,10 @@ from typing import ClassVar
 from loguru import logger
 from pydantic import TypeAdapter
 
-from job_hunt_workflow.browser_manager import BrowserError, BrowserManager
-from job_hunt_workflow.config import JobHuntConfig, render_example_toml
-from job_hunt_workflow.schemas import EvaluationItem
-from job_hunt_workflow.service import JobHuntService
+from job_hunt.browser_manager import BrowserError, BrowserManager
+from job_hunt.config import JobHuntConfig, render_example_toml
+from job_hunt.schemas import EvaluationItem
+from job_hunt.service import JobHuntService
 
 
 class Command(ABC):

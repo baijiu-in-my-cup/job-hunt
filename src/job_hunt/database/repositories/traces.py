@@ -1,6 +1,6 @@
-from job_hunt_workflow.database.models import TraceModel
-from job_hunt_workflow.database.sqlite_engine import Database
-from job_hunt_workflow.schemas import Trace
+from job_hunt.database.models import TraceModel
+from job_hunt.database.sqlite_engine import Database
+from job_hunt.schemas import Trace
 
 
 class TraceRepository:

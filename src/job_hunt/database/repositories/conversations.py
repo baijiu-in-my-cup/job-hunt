@@ -1,8 +1,8 @@
 from sqlalchemy.orm import Session
 
-from job_hunt_workflow.database.models import ConversationModel
-from job_hunt_workflow.database.sqlite_engine import Database
-from job_hunt_workflow.schemas import Conversation
+from job_hunt.database.models import ConversationModel
+from job_hunt.database.sqlite_engine import Database
+from job_hunt.schemas import Conversation
 
 
 class ConversationRepository:

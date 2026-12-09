@@ -10,11 +10,11 @@ from dotenv import load_dotenv
 from pydantic import BaseModel, BeforeValidator, ConfigDict, Field
 from pydantic.fields import FieldInfo
 
-from job_hunt_workflow.platforms.boss import ChatOptions
-from job_hunt_workflow.platforms.boss.collect import CollectOptions
+from job_hunt.platforms.boss import ChatOptions
+from job_hunt.platforms.boss.collect import CollectOptions
 
 # AI: 工作区的默认位置，全包只有这一处定义
-WORKSPACE_HOME = pathlib.Path.home() / ".job-hunt-workflow"
+WORKSPACE_HOME = pathlib.Path.home() / ".job-hunt"
 
 # AI: load_dotenv 默认不覆盖已存在的键，所以进程环境变量优先于 .env；
 # AI: 必须在下面算 WORKSPACE_DIR 之前执行
@@ -125,7 +125,7 @@ class JobHuntConfig(BaseModel):
 EXAMPLE_HEADER = f"""\
 # BOSS 岗位采集与投递配置（TOML）
 #
-# 本文件由 `job-hunt-workflow config-example` 从模型字段生成，请勿手工维护。
+# 本文件由 `job-hunt config-example` 从模型字段生成，请勿手工维护。
 # 未取消注释的键一律不生效，等同于没有这一行；默认值只存在于模型字段里。
 #
 # 用法：写入 {CONFIG_TOML_PATH}，只取消注释你确实要改的项。

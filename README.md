@@ -1,4 +1,4 @@
-# Job Hunt Workflow
+# Job Hunt
 
 BOSS 直聘岗位采集、AI 评估与打招呼投递。程序负责浏览器操作与落库，判断由 AI 给出。目前只覆盖打招呼，投递简历尚未实现。
 
@@ -12,8 +12,8 @@ BOSS 直聘岗位采集、AI 评估与打招呼投递。程序负责浏览器操
 程序通过 CDP 连接 Chrome，默认端点 `http://127.0.0.1:9222`。
 
 ```bash
-job-hunt-workflow browser-open    # 用工作区下的 browser-profile/ 启动 Chrome
-job-hunt-workflow browser-close   # 关闭调试端点上的 Chrome
+job-hunt browser-open    # 用工作区下的 browser-profile/ 启动 Chrome
+job-hunt browser-close   # 关闭调试端点上的 Chrome
 ```
 
 Chrome 136 起用默认用户目录时调试端口不生效，所以 `browser-open` 必须给独立目录，默认是工作区下的 `browser-profile/`，可用 `--user-data-dir` 改；端口取自 `--cdp` 的端口部分。这个 Chrome 首次启动后需要手动登录一次 BOSS。
@@ -30,7 +30,7 @@ uv tool install --editable .
 
 ## 工作区
 
-工作区默认是 `~/.job-hunt-workflow/`，可用环境变量 `JOB_HUNT_WORKSPACE_DIR` 改到别处。需要提供以下文件（路径相对工作区）：
+工作区默认是 `~/.job-hunt/`，可用环境变量 `JOB_HUNT_WORKSPACE_DIR` 改到别处。需要提供以下文件（路径相对工作区）：
 
 | 路径 | 内容 |
 |---|---|
@@ -45,7 +45,7 @@ uv tool install --editable .
 首次运行前需要这个文件。在已登录 BOSS 的 Chrome 上执行：
 
 ```bash
-job-hunt-workflow storage-state-save
+job-hunt storage-state-save
 ```
 
 它连上 9222，把那个 Chrome 默认上下文的 cookie 写到上面那个路径，并打印实际写入位置。登录态过期后重新执行一次即可；文件放在别处时可用 `--storage-state` 指定。
@@ -55,24 +55,24 @@ job-hunt-workflow storage-state-save
 配置文件是工作区下的 `input/job_hunt-boss.toml`，可选；不写则全部用默认值。
 
 ```bash
-job-hunt-workflow config-example   # 可写的键与默认值
-job-hunt-workflow config-show      # 合成后的生效值
+job-hunt config-example   # 可写的键与默认值
+job-hunt config-show      # 合成后的生效值
 ```
 
 ## 跑一遍
 
 ```bash
 # 采集一页
-job-hunt-workflow collect --page-start 1 --page-end 1
+job-hunt collect --page-start 1 --page-end 1
 
 # 取评估上下文（简历 + 待评估岗位）
-job-hunt-workflow eval-context
+job-hunt eval-context
 
 # 把判断结果用 JSON 数组从 stdin 写回
-echo '[{"platform":"boss","job_id":"...","interested":true,"greeting_message":"..."}]' | job-hunt-workflow eval-apply
+echo '[{"platform":"boss","job_id":"...","interested":true,"greeting_message":"..."}]' | job-hunt eval-apply
 
 # 对有意向岗位打招呼，这是真实对外动作
-job-hunt-workflow deliver --limit 5
+job-hunt deliver --limit 5
 ```
 
 每个命令的完整参数见 `--help`。

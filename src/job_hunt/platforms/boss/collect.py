@@ -8,7 +8,7 @@ from pydantic import BaseModel, ConfigDict, Field, model_validator
 from rebrowser_playwright.async_api import Page, Response
 from rebrowser_playwright.async_api import expect as pw_expect
 
-from job_hunt_workflow.schemas import JobPosting
+from job_hunt.schemas import JobPosting
 
 from .raw_schemas import BossJobListResponse
 
