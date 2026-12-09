@@ -278,6 +278,8 @@ class CollectWorker:
         if self._response_tasks:
             # AI: 快照任务失败说明这一页拿不到，正常流程要抛出，故不加 return_exceptions
             await asyncio.gather(*self._response_tasks)
+        # AI: 每次取页都等一轮，goto、滚动与 page_start 之前的跳过页走同一条路径
+        await asyncio.sleep(self.options.next_page.sample())
         if self._responses.empty():
             trigger: Awaitable[object] = (
                 self.page.goto(self.options.url, wait_until="domcontentloaded")
