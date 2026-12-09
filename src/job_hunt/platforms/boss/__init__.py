@@ -42,9 +42,12 @@ class BossPage:
 
     async def expect_to_login(self) -> None:
         await self.page.goto("https://www.zhipin.com/", wait_until="domcontentloaded")
-        await pw_expect(self.page).not_to_have_url(url_or_reg_exp="login")
+        # AI: 未登录访问首页不跳转，URL 断言在此入口恒不触发，改判已登录才渲染的元素
         await pw_expect(
-            self.page.get_by_role("link", name="登录/注册")
+            self.page.get_by_role("link", name="消息", exact=True)
+        ).to_be_visible()
+        await pw_expect(
+            self.page.get_by_role("link", name="登录/注册", exact=True)
         ).not_to_be_visible()
 
     async def collect(
