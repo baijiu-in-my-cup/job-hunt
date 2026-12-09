@@ -109,12 +109,12 @@ class ChatWorker:
         await pw_expect(continue_locator.or_(start_locator)).to_be_visible()
         # AI: 用 count 判存在而非 is_visible：未渲染时 click 会等可见，is_visible 的分流结论无法补救
         if await continue_locator.count():
-            return await self._perform_existing(
+            return await self._greet_from_thread(
                 message=message, continue_locator=continue_locator
             )
-        return await self._perform_new(message=message, start_locator=start_locator)
+        return await self._greet_from_modal(message=message, start_locator=start_locator)
 
-    async def _perform_new(self, message: str, start_locator: Locator) -> ChatResult:
+    async def _greet_from_modal(self, message: str, start_locator: Locator) -> ChatResult:
         # AI: 首次弹描述框不跳转，不发 historyMsg；发出的话术作为唯一一条消息
         await start_locator.click()
         modal_input_locator = self.page.get_by_placeholder("请简短描述您的问题")
@@ -134,7 +134,7 @@ class ChatWorker:
             ],
         )
 
-    async def _perform_existing(
+    async def _greet_from_thread(
         self, message: str, continue_locator: Locator
     ) -> ChatResult:
         actual, messages = await self._click_continue(continue_locator)
@@ -144,13 +144,18 @@ class ChatWorker:
                 "failed",
                 f"聊天页岗位与目标不符：期望 {self.target.job_id}，实际 {actual}",
             )
+        # AI: 会话非空就不再插话，人类已主动沟通过时 AI 必须退出
+        if messages:
+            if any(item.sender == "me" and item.content == message for item in messages):
+                return ChatResult(status="succeeded", messages=messages)
+            status: ActionStatus = (
+                "created_by_hr" if messages[0].sender == "hr" else "created_by_human"
+            )
+            return ChatResult(status=status, messages=messages)
         # AI: #chat-input 是 contenteditable div，ARIA 无精确 name，用 id 唯一定位
         chat_input_locator = self.page.locator("#chat-input")
         # AI: .chat-conversation 是当前会话消息区，比 .chat-container 更贴近对话内容
         conversation_locator = self.page.locator(".chat-conversation")
-        # AI: 用结构化消息判断话术是否已发过，避免读 DOM 文本并截断匹配
-        if any(item.sender == "me" and item.content == message for item in messages):
-            return ChatResult(status="already_done", messages=messages)
         await self._send(
             area_locator=chat_input_locator,
             send_locator=self.page.get_by_role("button", name="发送"),

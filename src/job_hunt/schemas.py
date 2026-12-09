@@ -169,7 +169,13 @@ class DeliveryTarget(BaseModel):
 
 
 ConversationStatus = Literal[
-    "created", "greeted", "replied", "followed_up", "closed", "failed"
+    "created",
+    "greeted",
+    "replied",
+    "followed_up",
+    "closed",
+    "taken_over",
+    "failed",
 ]
 
 
@@ -179,14 +185,19 @@ class ChatMessage(BaseModel):
     created_at: datetime = Field(description="消息时间")
 
 
-# AI: 不用 skipped——那个词在测试框架里指「跳过未执行」，读起来像失败
-ActionStatus = Literal["succeeded", "already_done", "failed"]
+# AI: 四态回答「谁开启了这个会话」，不记本次是否真发；不用 skipped，那词在测试框架里指跳过未执行
+ActionStatus = Literal[
+    "succeeded",
+    "failed",
+    "created_by_human",
+    "created_by_hr",
+]
 
 
 class ChatResult(BaseModel):
     # AI: 动作结果用模型承载，避免调用方解包 tuple 时错位
     status: ActionStatus = Field(
-        description="动作状态：succeeded 已发出 / already_done 此前已发出 / failed 失败"
+        description="动作状态：succeeded 由本人开启（含此前已发）/ failed 失败 / created_by_human 人类先开口 / created_by_hr HR 先开口"
     )
     messages: list[ChatMessage] = Field(description="动作后的会话消息列表")
     error: str = Field(default="", description="失败原因，成功时为空")
@@ -197,7 +208,7 @@ class Conversation(BaseModel):
     platform: str = Field(description="会话所属平台，51job 或 boss")
     job_id: str = Field(description="会话关联岗位的平台内唯一标识")
     status: ConversationStatus = Field(
-        description="会话状态：created 已建未发 / greeted 已打招呼 / replied 对方已回复 / followed_up 已跟进 / closed 已结束 / failed 建立失败"
+        description="会话状态：created 已建未发 / greeted 已打招呼 / replied 对方已回复 / followed_up 已跟进 / closed 已结束 / taken_over 会话由人类或 HR 开启，AI 不再介入 / failed 建立失败"
     )
     pending_message: str = Field(
         default="", description="已生成待发送的消息；发送成功后并入 messages 并清空"

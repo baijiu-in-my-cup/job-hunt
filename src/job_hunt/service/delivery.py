@@ -56,5 +56,6 @@ class BossDeliveryService:
         return {
             "target_count": len(targets),
             "greeted": statuses.count("greeted"),
+            "taken_over": statuses.count("taken_over"),
             "failed": statuses.count("failed"),
         }

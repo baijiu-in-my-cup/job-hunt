@@ -7,7 +7,9 @@ from rebrowser_playwright.async_api import Page
 from rebrowser_playwright.async_api import expect as pw_expect
 
 from job_hunt.schemas import (
+    ActionStatus,
     Conversation,
+    ConversationStatus,
     DeliveryTarget,
     JobPosting,
     TimeInterval,
@@ -15,6 +17,14 @@ from job_hunt.schemas import (
 
 from .collect import CollectOptions, CollectWorker
 from .delivery import ChatWorker
+
+# AI: 非 AI 开启的两种动作合并为 taken_over，是人还是 HR 先开口留在 messages 首条
+CONVERSATION_STATUS_BY_ACTION: dict[ActionStatus, ConversationStatus] = {
+    "succeeded": "greeted",
+    "failed": "failed",
+    "created_by_human": "taken_over",
+    "created_by_hr": "taken_over",
+}
 
 
 class ChatOptions(BaseModel):
@@ -68,8 +78,8 @@ class BossPage:
             yield Conversation(
                 platform=target.platform,
                 job_id=target.job_id,
-                # AI: 会话只记阶段；已发出与此前已发出都落在 greeted，本次是否真发不落库
-                status="failed" if result.status == "failed" else "greeted",
+                # AI: 会话只记阶段；succeeded 含此前已发，本次是否真发不落库
+                status=CONVERSATION_STATUS_BY_ACTION[result.status],
                 # AI: 没发出去的才留着待发内容，发出去或本就发过的都清空
                 pending_message=target.pending_message
                 if result.status == "failed"
