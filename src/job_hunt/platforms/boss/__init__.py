@@ -42,7 +42,7 @@ class BossPage:
 
     async def expect_to_login(self) -> None:
         await self.page.goto("https://www.zhipin.com/", wait_until="domcontentloaded")
-        # AI: 未登录访问首页不跳转，URL 断言在此入口恒不触发，改判已登录才渲染的元素
+        # AI: 未登录访问首页不跳转，改判已登录才渲染的元素
         await pw_expect(
             self.page.get_by_role("link", name="消息", exact=True)
         ).to_be_visible()

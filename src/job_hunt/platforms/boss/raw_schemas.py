@@ -72,8 +72,7 @@ class BossJobListItem(BossRawModel):
     show_top_position: bool = Field(description="是否置顶岗位标识")
 
     def to_job_posting(self, *, collected_from: str) -> JobPosting:
-        # AI: 原始项到领域模型的转换是平台知识（URL 模板、camelCase 上下文），
-        # AI: 放在平台侧，schemas 就不必反向依赖 platforms
+        # AI: 转换含 URL 模板等平台知识，放平台侧，schemas 就不必反向依赖 platforms
         if not self.encrypt_job_id:
             raise ValueError("BOSS 岗位缺少 encrypt_job_id")
 
@@ -108,7 +107,7 @@ class BossJobListItem(BossRawModel):
             collected_from=collected_from,
             hr_name=self.boss_name,
             job_tags=list(self.job_labels),
-            # AI: raw_context 沿用 v0 的 camelCase 键，供后续打招呼动作直接读取
+            # AI: raw_context 沿用 API 的 camelCase 键，供打招呼动作直接读取
             raw_context={
                 "securityId": self.security_id,
                 "lid": self.lid,

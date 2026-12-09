@@ -16,8 +16,7 @@ from job_hunt.platforms.boss.collect import CollectOptions
 # AI: 工作区的默认位置，全包只有这一处定义
 WORKSPACE_HOME = pathlib.Path.home() / ".job-hunt"
 
-# AI: load_dotenv 默认不覆盖已存在的键，所以进程环境变量优先于 .env；
-# AI: 必须在下面算 WORKSPACE_DIR 之前执行
+# AI: load_dotenv 不覆盖已存在的键，进程环境变量优先；必须在算 WORKSPACE_DIR 之前执行
 load_dotenv(WORKSPACE_HOME / ".env")
 
 # AI: 环境变量带前缀，避免与其它工具的 WORKSPACE_DIR 撞名；没设就落默认目录
@@ -97,11 +96,10 @@ class JobHuntConfig(BaseModel):
         toml_path: pathlib.Path | None = CONFIG_TOML_PATH,
         cli_args: argparse.Namespace | None = None,
     ) -> Self:
-        # AI: TOML 与命令行在此合成一份 mapping，单次 model_validate 构造；
-        # 配置文件缺失不报错，直接落到模型默认值，便于新环境未复制示例也能跑
+        # AI: TOML 与命令行在此合成一份 mapping，单次 model_validate 构造；配置文件缺失就落默认值
         data: dict[str, object] = {}
         if toml_path is not None and toml_path.is_file():
-            # AI: 用文本读再 loads，二进制模式下不能带 encoding，这里要确保按 UTF-8 解析
+            # AI: 用文本读再 loads：二进制模式不能带 encoding，这里要确保按 UTF-8 解析
             data = tomllib.loads(toml_path.read_text(encoding="utf-8"))
         if cli_args is not None:
             overrides = convert_cli_args_to_overrides(cli_args)
@@ -110,7 +108,7 @@ class JobHuntConfig(BaseModel):
 
     @classmethod
     def section_fields(cls, name: str) -> Mapping[str, FieldInfo]:
-        # AI: 命令名即配置节名，取该节模型的字段名集合；名字对不上或不是模型时返回空
+        # AI: 按节名取该节模型的字段；名字对不上或不是模型时返回空
         field = cls.model_fields.get(name)
         annotation = field.annotation if field is not None else None
         if isinstance(annotation, type) and issubclass(annotation, BaseModel):
@@ -129,8 +127,7 @@ EXAMPLE_HEADER = f"""\
 
 
 def _format_default(value: object) -> str:
-    # AI: 路径默认值是本机绝对路径，落在工作区内才转相对，避免示例写死本机目录；
-    # AI: 其余类型（str/int/float/bool/list）交给 json，转义与字面量都不用手写
+    # AI: 路径默认值落在工作区内才转相对，避免示例写死本机目录；其余类型交给 json
     if isinstance(value, pathlib.Path):
         relative = (
             value.relative_to(WORKSPACE_DIR)
@@ -148,8 +145,7 @@ def _field_lines(name: str, field: FieldInfo) -> list[str]:
 
 
 def render_example_toml() -> str:
-    # AI: 哪些字段是节由 section_fields 判定，与 CLI 参数归属共用同一套定义；
-    # AI: 顶层字段先整体输出、节后输出，与两者在 model_fields 中的相对顺序无关
+    # AI: 顶层字段整体先输出、节后输出，与两者在 model_fields 中的顺序无关
     top: list[str] = []
     sections: list[list[str]] = []
     for name, field in JobHuntConfig.model_fields.items():
@@ -183,9 +179,7 @@ def merge_overrides(
 
 
 def convert_cli_args_to_overrides(args: argparse.Namespace) -> dict[str, object]:
-    # AI: 配置节名由命令类声明（section），不能从命令名推——命令名是 eval-context 这种
-    # AI: 平铺形式。Namespace 里的键分三类：本节字段归入 [section]，顶层字段
-    # AI: （db、storage_state）留在顶层，其余（handler/command/section）两边都不在，直接跳过
+    # AI: 配置节名由命令类声明而非命令名推导（命令名是 eval-context 这种平铺形式）
     section_name: str = getattr(args, "section", "")
     fields = JobHuntConfig.section_fields(section_name)
     overrides: dict[str, object] = {}

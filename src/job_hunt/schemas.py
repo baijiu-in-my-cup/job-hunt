@@ -105,8 +105,7 @@ class Trace(BaseModel):
         return self.model_dump_json(indent=2)
 
     def end(self, error: BaseException | None = None) -> None:
-        # AI: 收尾规则只此一处：失败与中断同样写 ended_at，成败看 error；
-        # AI: KeyboardInterrupt/CancelledError 的 str() 为空，只留类型名
+        # AI: 收尾规则只此一处；KeyboardInterrupt/CancelledError 的 str() 为空，只留类型名
         self.ended_at = datetime.now()
         if error is not None:
             name = type(error).__name__
@@ -146,8 +145,7 @@ class ChatMessage(BaseModel):
     created_at: datetime = Field(description="消息时间")
 
 
-# AI: already_done 表示目标状态此前已达成、本次无需重复执行，属于成功的一种；
-# AI: 不用 skipped——那个词在测试框架里是"跳过未执行"，读起来像失败
+# AI: 不用 skipped——那个词在测试框架里指「跳过未执行」，读起来像失败
 ActionStatus = Literal["succeeded", "already_done", "failed"]
 
 

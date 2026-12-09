@@ -179,13 +179,13 @@ class CollectOptions(BaseModel):
 
     @property
     def url(self) -> str:
-        # AI: 手写拼接而非 urlencode，保持与 v0 一致：逗号不转义，避免 BOSS 风控差异
+        # AI: 手写拼接而非 urlencode：逗号不转义，与 BOSS 页面原生参数一致
         params = {
             "query": "",
             "city": self._code_of("city", self.city),
         }
         if self.experience:
-            # AI: BOSS 经验原生多选，实测 experience=104,105 时页面显示"工作经验(2)"
+            # AI: BOSS 经验原生多选，逗号分隔多个 code
             params["experience"] = ",".join(
                 self._code_of("experience", value) for value in self.experience
             )
@@ -238,14 +238,11 @@ class CollectWorker:
             return
         task = asyncio.create_task(self._snapshot(response))
         self._response_tasks.add(task)
-        # AI: 持有任务引用防止未完成就被 GC 回收；完成后移除，集合只保留仍在跑的。
-        # AI: 用 discard 而非 remove——回调可能重复触发，缺元素时不应报错
+        # AI: 持有任务引用防止被 GC 回收；用 discard 而非 remove，回调可能重复触发
         task.add_done_callback(self._response_tasks.discard)
 
     async def _snapshot(self, response: Response) -> None:
-        # AI: 后台任务里抛出的异常没人接收，统一转成 ResponseError 塞进队列，由 _take_response
-        # AI: 在 run() 的调用栈上抛出。只兜 Exception：CancelledError 属于 BaseException，
-        # AI: 在这里被吞掉会让 Ctrl+C 和上层取消失效
+        # AI: 后台任务的异常没人接收，转成 ResponseError 塞队列由 run() 抛出；只兜 Exception 否则 Ctrl+C 失效
         try:
             payload = await response.json()
             if response.status != 200 or not isinstance(payload, dict):
@@ -283,8 +280,7 @@ class CollectWorker:
         finally:
             self.page.remove_listener("response", self._on_response)
             if self._response_tasks:
-                # AI: 清理阶段不能抛异常，否则会顶掉真正的失败原因；但也不能静默丢弃，
-                # AI: 留一行 warning 作为最后一道可观测痕迹
+                # AI: 清理阶段不能抛异常顶掉真正的失败原因，用 warning 留一道可观测痕迹
                 results = await asyncio.gather(
                     *self._response_tasks, return_exceptions=True
                 )
@@ -295,8 +291,7 @@ class CollectWorker:
     async def _take_page(self, page_index: int) -> BossJobListResponse:
         # AI: 提前触发的响应先落队，队列非空就不再滚动，避免重复翻页
         if self._response_tasks:
-            # AI: 正常流程要抛出——快照任务失败说明这一页拿不到，继续翻页没有意义。
-            # AI: 不加 return_exceptions，与 finally 里的清理路径刻意不同
+            # AI: 快照任务失败说明这一页拿不到，正常流程要抛出，故不加 return_exceptions
             await asyncio.gather(*self._response_tasks)
         if self._responses.empty():
             trigger: Awaitable[object] = (
@@ -341,8 +336,7 @@ class CollectWorker:
         job.detail_address = await detail_box_locator.locator(
             ".job-address-desc"
         ).inner_text()
-        # AI: .boss-active-time 只在"今日活跃"等非在线状态出现，在线时节点不存在；
-        # AI: .job-boss-info 稳定存在，其文本第二行固定为活跃状态（在线/今日活跃等）
+        # AI: .boss-active-time 在线时不存在，改从 .job-boss-info 的第二行取活跃状态
         boss_lines = [
             line.strip()
             for line in (

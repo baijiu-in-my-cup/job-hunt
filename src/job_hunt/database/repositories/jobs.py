@@ -54,8 +54,7 @@ class JobRepository:
             return JobPosting.from_model(row) if row is not None else None
 
     def pending_delivery(self, limit: int, platform: str) -> list[DeliveryTarget]:
-        # AI: 待发队列就是 status=created 的会话；岗位只补页面定位字段，
-        # AI: join 不到说明岗位已被删，这种会话发不了，自然排除
+        # AI: 待发队列就是 status=created 的会话；join 不到说明岗位已删，这种会话自然排除
         with self.database.session() as session:
             stmt = (
                 select(ConversationModel, JobModel)

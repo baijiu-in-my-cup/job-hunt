@@ -39,8 +39,7 @@ DROP_KEYS = {
 
 class ResumeContext:
     def __init__(self, resume_dir: pathlib.Path) -> None:
-        # AI: 目录里允许多份简历（版本并存），取修改时间最新的一份；一份都没有才报错。
-        # AI: 修改时间相同时按文件名兜底，避免同一次拷贝进来的文件选中结果随文件系统而变
+        # AI: 目录允许多份简历并存，取最新一份；修改时间相同时按文件名兜底，结果不随文件系统而变
         paths = list(resume_dir.glob("*.json"))
         if not paths:
             raise ValueError(f"简历目录没有 JSON：{resume_dir}")
@@ -101,8 +100,7 @@ class EvaluationService:
     def contextualize(
         self, limit: int, platform: str, resume_dir: pathlib.Path
     ) -> Trace:
-        # AI: 简历目录是组装上下文的输入，只有这个动作读文件，所以签名里就地给出，
-        # 不让 service 实例长期持有它
+        # AI: 只有这个动作读文件，故简历目录就地传参，不让 service 实例长期持有
         started_at = datetime.now()
         job_list = self.repositories.jobs.pending_jobs(limit, platform)
         payload = LLMContext(resume_dir=resume_dir, jobs=job_list).to_dict()
@@ -114,8 +112,7 @@ class EvaluationService:
         )
 
     def apply(self, items: list[EvaluationItem]) -> Trace:
-        # AI: 评估结论落岗位，有意向的顺手建 status=created 的会话——会话就是待发队列，
-        # AI: 投递阶段不必回读岗位表
+        # AI: 有意向的顺手建 status=created 的会话——会话就是待发队列，投递阶段不必回读岗位表
         started_at = datetime.now()
         evaluated_count = self.repositories.jobs.write_evaluations(items)
         created_count = 0

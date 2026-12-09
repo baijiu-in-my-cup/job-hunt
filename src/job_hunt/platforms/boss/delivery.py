@@ -36,7 +36,7 @@ class ChatWorker:
         await area_locator.type(message, delay=30)
         await pw_expect(send_locator).to_be_enabled()
         await send_locator.click()
-        # AI: 回显确认话术真正进入会话；不加非空断言，BOSS 容器本就有系统文案，非空证明不了发送成功
+        # AI: 回显确认话术进入会话；容器本就有系统文案，非空证明不了发送成功
         await pw_expect(echo_locator).to_contain_text(message[:15])
 
     @staticmethod
@@ -73,7 +73,7 @@ class ChatWorker:
     async def _click_continue(
         self, continue_locator: Locator
     ) -> tuple[str, list[ChatMessage]]:
-        # AI: 点击即发起 getBossData 和 historyMsg，两个 expect_response 包住，替代常驻监听+队列
+        # AI: 点击即发起 getBossData 与 historyMsg，用 expect_response 包住触发动作
         async with (
             self.page.expect_response(self._is_boss_data) as boss_info,
             self.page.expect_response(self._is_history) as history_info,
@@ -86,8 +86,7 @@ class ChatWorker:
         return actual, messages
 
     async def run(self) -> ChatResult:
-        # AI: 失败一律收成 ChatResult，BossPage.chat 只做编排不接异常。
-        # AI: 只兜 Exception——CancelledError 属于 BaseException，在这里被吞掉会让 Ctrl+C 失效
+        # AI: 失败一律收成 ChatResult；只兜 Exception，吞掉 CancelledError 会让 Ctrl+C 失效
         try:
             return await self._run()
         except ActionFailure as exc:
@@ -108,8 +107,7 @@ class ChatWorker:
         start_locator = self.page.get_by_role("link", name="立即沟通", exact=True)
         continue_locator = self.page.get_by_role("link", name="继续沟通", exact=True)
         await pw_expect(continue_locator.or_(start_locator)).to_be_visible()
-        # AI: 用 count 判存在而非 is_visible 判可见——存在但尚未渲染完成时，
-        # AI: click 的 actionability 会自动等它可见；而 is_visible 的分流结论无法补救
+        # AI: 用 count 判存在而非 is_visible：未渲染时 click 会等可见，is_visible 的分流结论无法补救
         if await continue_locator.count():
             return await self._perform_existing(
                 message=message, continue_locator=continue_locator
@@ -122,7 +120,7 @@ class ChatWorker:
         modal_input_locator = self.page.get_by_placeholder("请简短描述您的问题")
         # AI: 带超时的断言替代瞬时 is_visible，等待弹框渲染完成
         await pw_expect(modal_input_locator).to_be_visible()
-        # AI: 弹框发送控件无 button role，沿用 v0 已验证的 .send-message
+        # AI: 弹框发送控件无 button role，只能用 class 定位
         await self._send(
             area_locator=modal_input_locator,
             send_locator=self.page.locator(".send-message"),

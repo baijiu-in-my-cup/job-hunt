@@ -20,10 +20,8 @@ from job_hunt.service import JobHuntService
 class Command(ABC):
     name: ClassVar[str]
     help: ClassVar[str]
-    # AI: help 是一行摘要，供父级命令列表显示；description 是 --help 里的长说明，默认没有
     description: ClassVar[str] = ""
-    # AI: 命令名是 eval-context 这种平铺形式，不能直接当配置节名，所以单独声明节名；
-    # AI: 空串表示该命令没有同名配置节，它的参数全部走顶层字段
+    # AI: 命令名是 eval-context 平铺形式，不能当配置节名，故单独声明；空串表示无同名配置节
     section: ClassVar[str] = ""
 
     def __init__(self, args: argparse.Namespace, config: JobHuntConfig) -> None:
@@ -32,7 +30,6 @@ class Command(ABC):
 
     @classmethod
     def add_arguments(cls, parser: argparse.ArgumentParser) -> None:
-        # AI: 默认无自有参数，只有公共参数（--db/--storage-state）
         return None
 
     @classmethod
@@ -42,8 +39,7 @@ class Command(ABC):
         *,
         parents: Sequence[argparse.ArgumentParser] = (),
     ) -> None:
-        # AI: 注册阶段只有类、没有实例（args 与 config 要等解析完才有），所以这里全用 cls；
-        # 参数声明与执行放在同一个类里，新增命令只需加一个类并注册一次
+        # AI: 注册阶段只有类、没有实例，所以这里全用 cls
         parser = subparsers.add_parser(
             cls.name,
             parents=list(parents),
@@ -55,8 +51,6 @@ class Command(ABC):
         cls.add_arguments(parser)
         parser.set_defaults(handler=cls, section=cls.section)
 
-    # AI: 必须实现的方法用 abstractmethod，ty 会在实例化处报错并指出缺哪个方法；
-    # 可选覆写的方法给默认实现、不写 abstractmethod，也不写 raise NotImplementedError
     @abstractmethod
     async def run(self) -> None: ...
 
@@ -64,8 +58,7 @@ class Command(ABC):
 class ServiceCommand(Command):
     @contextmanager
     def service(self) -> Generator[JobHuntService]:
-        # AI: 建连与断开只在这里出现一次，命令自己的 run 只描述要做什么；
-        # 上下文退出即断开，输出留在 run 里，避免连接被 print 期间占住
+        # AI: 建连与断开只在此处一次；输出留在 run 里，避免连接被 print 期间占住
         with JobHuntService(database_path=self.config.db) as service:
             yield service
 
@@ -168,8 +161,7 @@ class StorageStateSaveCommand(Command):
     help = "从已登录的 Chrome 导出登录态"
 
     async def run(self) -> None:
-        # AI: 只导出登录态、不碰数据库，所以不继承 ServiceCommand；
-        # AI: 写到哪里由 config.storage_state 决定，公共参数 --storage-state 可覆盖
+        # AI: 只导出登录态不碰数据库，故不继承 ServiceCommand；写到 config.storage_state
         async with BrowserManager(
             cdp_endpoint_url=self.config.cdp_endpoint_url
         ) as manager:
@@ -229,8 +221,7 @@ class EvalApplyCommand(EvalCommand):
     )
 
     async def run(self) -> None:
-        # AI: 评估结论由 agent 判断后经 stdin 传入，CLI 不做任何推断；
-        # 先读完 stdin 再建连，避免数据库连接在等待输入期间被占住
+        # AI: 结论由 agent 经 stdin 传入，CLI 不做推断；先读完再建连，避免连接占在等待输入期间
         items = TypeAdapter(list[EvaluationItem]).validate_json(sys.stdin.read())
         with self.service() as service:
             trace = service.eval.apply(items=items)
@@ -255,8 +246,7 @@ class ConfigExampleCommand(Command):
 
 
 def build_parser() -> argparse.ArgumentParser:
-    # AI: 两个根级路径字段对所有命令都生效，做成各命令共用的父解析器；
-    # AI: 命令只有一层，全部平铺，--help 一次列全
+    # AI: 两个根级路径字段对所有命令生效，做成共用父解析器；命令只有一层，全部平铺
     common = argparse.ArgumentParser(add_help=False)
     common.add_argument(
         "--db",
