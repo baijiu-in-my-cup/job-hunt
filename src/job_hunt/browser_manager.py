@@ -53,7 +53,7 @@ class BrowserManager:
         try:
             yield browser_context
             if storage_state:
-                # AI: 放在 try 末尾而不是 finally：异常时不保存，保存失败也就不会顶掉原始异常
+                # AI: 放在 try 末尾而非 finally：异常时不保存，也不让保存失败顶掉原始异常
                 await browser_context.storage_state(path=storage_state)
         finally:
             await self._prepare_for_close(browser_context=browser_context)
@@ -61,10 +61,7 @@ class BrowserManager:
 
     @staticmethod
     async def _prepare_for_close(browser_context: BrowserContext) -> None:
-        # AI: 移植自 nova-act 的 PlaywrightInstanceManager._prepare_for_close；
-        # AI: 原实现服务于其 SSL 校验钩子注册的 route("**")——关闭时在途请求会撞上被拆除的处理器；
-        # AI: 本项目未注册任何 route，因此此处不承担防路由竞态的作用，保留意图只是关前静默：
-        # AI: 先把页面导到 about:blank 停掉后台网络活动，再关 context。
+        # AI: 移植自 nova-act，原为配合其 route 拦截的关闭排空；本项目无 route，此处只做关前静默
         logger.debug("在清理前停止后台网络活动")
         for page in browser_context.pages:
             try:
@@ -108,9 +105,7 @@ class BrowserManager:
         exc_val: BaseException | None = None,
         traceback: TracebackType | None = None,
     ) -> None:
-        # AI: 不遍历 browser.contexts。CDP 连上时 contexts[0] 是用户 Chrome 的默认上下文，
-        # AI: 它不是本类开的，按「谁开的谁关」不碰它；自建上下文已在 new_browser_context 的 finally 里关过。
-        # AI: browser.close() 在 CDP 下只清理本连接创建的上下文再断开、不关浏览器，充当异常路径的兜底。
+        # AI: 不遍历 contexts：默认上下文不是本类开的，自建上下文已由 new_browser_context 关闭
         try:
             if browser := getattr(self, "_browser", None):
                 await browser.close()
