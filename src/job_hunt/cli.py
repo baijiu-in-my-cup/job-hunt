@@ -215,16 +215,8 @@ class ConfigExampleCommand(Command):
 
 
 def build_parser() -> argparse.ArgumentParser:
-    # AI: 两个根级路径字段对所有命令生效，做成共用父解析器；命令只有一层，全部平铺
+    # AI: 浏览器侧路径与端点对所有命令生效，做成共用父解析器；命令只有一层，全部平铺
     common = argparse.ArgumentParser(add_help=False)
-    common.add_argument(
-        "--db",
-        type=pathlib.Path,
-        dest="db",
-        default=argparse.SUPPRESS,
-        metavar="PATH",
-        help="SQLite 数据库文件路径，覆盖配置",
-    )
     common.add_argument(
         "--storage-state",
         type=pathlib.Path,
