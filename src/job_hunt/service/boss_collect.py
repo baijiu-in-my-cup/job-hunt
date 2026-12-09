@@ -50,9 +50,12 @@ class BossCollectService:
         return trace
 
     async def _run(self, page: Page, options: CollectOptions) -> dict[str, int]:
-        data = {"collected_count": 0, "new_count": 0, "updated_count": 0}
-        async for job in BossPage(page).collect(options):
-            result = self.repositories.jobs.upsert(job)
-            data["collected_count"] += 1
-            data["new_count" if result == "new" else "updated_count"] += 1
-        return data
+        results = [
+            self.repositories.jobs.upsert(job)
+            async for job in BossPage(page).collect(options)
+        ]
+        return {
+            "collected_count": len(results),
+            "new_count": results.count("new"),
+            "updated_count": results.count("updated"),
+        }

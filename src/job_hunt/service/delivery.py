@@ -49,8 +49,12 @@ class BossDeliveryService:
         self, page: Page, limit: int, options: ChatOptions
     ) -> dict[str, int]:
         targets = self.repositories.jobs.pending_delivery(limit, "boss")
-        data = {"target_count": len(targets), "greeted": 0, "failed": 0}
+        statuses: list[str] = []
         async for conversation in BossPage(page).chat(targets, options):
             self.repositories.conversations.save(conversation)
-            data[conversation.status] += 1
-        return data
+            statuses.append(conversation.status)
+        return {
+            "target_count": len(targets),
+            "greeted": statuses.count("greeted"),
+            "failed": statuses.count("failed"),
+        }
