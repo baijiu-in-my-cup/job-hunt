@@ -9,16 +9,17 @@ BOSS 直聘岗位采集、AI 评估与打招呼投递。程序负责浏览器操
 
 ## 浏览器
 
-程序通过 CDP 连接 Chrome，默认端点 `http://127.0.0.1:9222`。
+程序不启动浏览器，只通过 CDP 连接一个已在运行的 Chrome，默认端点 `http://127.0.0.1:9222`。
+
+启动浏览器由使用者负责，需要同时给调试端口和独立用户目录：
 
 ```bash
-job-hunt browser-open    # 用工作区下的 browser-profile/ 启动 Chrome
-job-hunt browser-close   # 关闭调试端点上的 Chrome
+chrome.exe --remote-debugging-port=9222 --user-data-dir=<独立目录>
 ```
 
-Chrome 136 起用默认用户目录时调试端口不生效，所以 `browser-open` 必须给独立目录，默认是工作区下的 `browser-profile/`，可用 `--user-data-dir` 改；端口取自 `--cdp` 的端口部分。这个 Chrome 首次启动后需要手动登录一次 BOSS。
+Chrome 136 起，用默认用户目录时调试端口不生效，所以 `--user-data-dir` 必须指向一个独立目录。这个 Chrome 首次启动后需要手动登录一次 BOSS，再用 `storage-state-save` 导出登录态。
 
-端点已经有浏览器时 `browser-open` 不启动第二个，直接退出。所以自己用 `--remote-debugging-port` 起过 Chrome 的话，跳过 `browser-open` 即可，后面的命令连的都是这个 Chrome。
+端点没有浏览器时，业务命令直接报错退出，不会尝试启动。端口可用 `--cdp` 覆盖。
 
 ## 安装
 

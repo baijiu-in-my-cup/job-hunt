@@ -11,7 +11,7 @@ from typing import ClassVar
 from loguru import logger
 from pydantic import TypeAdapter
 
-from job_hunt.browser_manager import BrowserError, BrowserManager
+from job_hunt.browser_manager import BrowserManager
 from job_hunt.config import JobHuntConfig, render_example_toml
 from job_hunt.schemas import EvaluationItem
 from job_hunt.service import JobHuntService
@@ -163,42 +163,6 @@ class DeliverCommand(ServiceCommand):
         print(event)
 
 
-class BrowserOpenCommand(Command):
-    name = "browser-open"
-    help = "启动本机 Chrome 并开启调试端口"
-
-    @classmethod
-    def add_arguments(cls, parser: argparse.ArgumentParser) -> None:
-        parser.add_argument(
-            "--user-data-dir",
-            type=pathlib.Path,
-            dest="user_data_dir",
-            default=argparse.SUPPRESS,
-            metavar="DIR",
-            help="Chrome 用户目录，覆盖配置；必须是独立目录，用默认目录时调试端口不生效",
-        )
-
-    async def run(self) -> None:
-        manager = BrowserManager(
-            cdp_endpoint_url=self.config.cdp_endpoint_url,
-            user_data_dir=self.config.user_data_dir,
-        )
-        if manager.open_browser():
-            print(
-                f"已启动 {self.config.cdp_endpoint_url}，用户目录 {self.config.user_data_dir}"
-            )
-
-
-class BrowserCloseCommand(Command):
-    name = "browser-close"
-    help = "关闭调试端口上的 Chrome"
-
-    async def run(self) -> None:
-        manager = BrowserManager(cdp_endpoint_url=self.config.cdp_endpoint_url)
-        await manager.close_browser()
-        print(f"已关闭 {self.config.cdp_endpoint_url}")
-
-
 class StorageStateSaveCommand(Command):
     name = "storage-state-save"
     help = "从已登录的 Chrome 导出登录态"
@@ -315,15 +279,13 @@ def build_parser() -> argparse.ArgumentParser:
         dest="cdp_endpoint_url",
         default=argparse.SUPPRESS,
         metavar="URL",
-        help="Chrome 调试端点，覆盖配置；browser-open 从它的端口决定开哪个端口",
+        help="Chrome 调试端点，覆盖配置；浏览器需由外部启动并开启该端口",
     )
 
     parser = argparse.ArgumentParser(description="BOSS 岗位采集、评估与投递")
     # AI: 不给默认子命令，无参数运行只打印帮助；避免误触真实采集或投递
     subparsers = parser.add_subparsers(dest="command", required=True, metavar="命令")
     for command in (
-        BrowserOpenCommand,
-        BrowserCloseCommand,
         CollectCommand,
         DeliverCommand,
         StorageStateSaveCommand,
@@ -343,10 +305,4 @@ def run_cli() -> None:
     logger.add(sys.stderr, level=os.environ.get("LOG_LEVEL", "INFO"))
     config = JobHuntConfig.build(cli_args=args)
     command: type[Command] = args.handler
-    try:
-        asyncio.run(command(args, config).run())
-    except BrowserError as exc:
-        # AI: browser-open / browser-close 的失败是用户可修正的，只打一行到 stderr，
-        # AI: 不走 logger（LOG_LEVEL 会把它吞掉），也不甩 traceback
-        print(f"错误：{exc}", file=sys.stderr)
-        raise SystemExit(1) from None
+    asyncio.run(command(args, config).run())

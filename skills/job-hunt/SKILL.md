@@ -8,9 +8,9 @@ allowed-tools: Bash(job-hunt:*)
 
 ## 采集
 
+前置条件：浏览器已由使用者启动并开启调试端口（默认 `http://127.0.0.1:9222`）。程序不负责启动浏览器，端点无浏览器时命令直接失败。
+
 ```bash
-# 打开浏览器，端点已有浏览器时跳过
-job-hunt browser-open
 # 把浏览器默认上下文的 cookie 导出到工作区，登录后才能导出有效登录态
 job-hunt storage-state-save
 # 采集岗位写库，页码由用户给出
@@ -33,10 +33,9 @@ echo '[{"platform":"boss","job_id":"...","interested":true,"greeting_message":".
 job-hunt deliver --limit 5
 ```
 
-## 配置与收尾
+## 配置
 
 ```bash
 job-hunt config-show     # 默认值与配置文件的合成结果
 job-hunt config-example  # 可写的键与默认值
-job-hunt browser-close   # 关闭浏览器
 ```
