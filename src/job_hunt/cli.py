@@ -1,7 +1,6 @@
 import argparse
 import asyncio
 import os
-import pathlib
 import sys
 from abc import ABC, abstractmethod
 from collections.abc import Generator, Sequence
@@ -215,16 +214,8 @@ class ConfigExampleCommand(Command):
 
 
 def build_parser() -> argparse.ArgumentParser:
-    # AI: 浏览器侧路径与端点对所有命令生效，做成共用父解析器；命令只有一层，全部平铺
+    # AI: CDP 端点由使用者启动浏览器时决定，必须留出口；其余路径一律只走配置
     common = argparse.ArgumentParser(add_help=False)
-    common.add_argument(
-        "--storage-state",
-        type=pathlib.Path,
-        dest="storage_state",
-        default=argparse.SUPPRESS,
-        metavar="PATH",
-        help="登录态 JSON 路径，覆盖配置；storage-state-save 用它决定写到哪里",
-    )
     common.add_argument(
         "--cdp",
         dest="cdp_endpoint_url",
