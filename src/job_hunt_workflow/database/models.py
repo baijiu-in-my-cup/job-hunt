@@ -1,6 +1,6 @@
 import uuid
 
-from sqlalchemy import JSON, Boolean, ForeignKeyConstraint, String, Text
+from sqlalchemy import JSON, Boolean, String, Text
 from sqlalchemy.orm import Mapped, mapped_column
 
 from .sqlite_engine import MappedBase
@@ -127,34 +127,16 @@ class JobModel(MappedBase):
         default=dict,
         comment="平台原始上下文，如 BOSS securityId/lid，仅用于当前会话动作",
     )
-    action_state: Mapped[str] = mapped_column(
-        String(32),
-        nullable=False,
-        default="none",
-        comment="岗位会话状态：none 未处理，其余为 conversations.status 的取值",
-    )
-    # AI: 评估字段与岗位同表；interested 用三态区分未评估/有意向/无意向
+    # AI: 岗位只留评估结论；话术与动作状态归会话，同一事实不两处写
     interested: Mapped[bool | None] = mapped_column(
         Boolean,
         nullable=True,
         comment="是否列入意向；NULL 未评估 / 1 有意向 / 0 无意向",
     )
-    greeting_message: Mapped[str] = mapped_column(
-        Text, nullable=False, default="", comment="列入意向时由 LLM 生成的打招呼话术"
-    )
-    selected_resume: Mapped[str] = mapped_column(
-        String(128),
-        nullable=False,
-        default="",
-        comment="阶段一选中的简历名称；51job 投递时即投递用的简历",
-    )
-    evaluated_at: Mapped[str | None] = mapped_column(
-        String(32), nullable=True, comment="评估写入时间，ISO 字符串，由 apply 自动生成"
-    )
 
 
-class EventLogModel(MappedBase):
-    __tablename__ = "event_logs"
+class TraceModel(MappedBase):
+    __tablename__ = "traces"
 
     id: Mapped[str] = mapped_column(
         String(36),
@@ -162,16 +144,18 @@ class EventLogModel(MappedBase):
         default=lambda: str(uuid.uuid7()),
         comment="UUID7 运行记录标识",
     )
-    event_type: Mapped[str] = mapped_column(
+    domain: Mapped[str] = mapped_column(
         String(64),
         nullable=False,
-        comment="运行类型，格式为 平台.动作，如 boss.collect",
+        comment="运行所属域，形如 boss.collect、boss.deliver、eval.apply；与具体平台绑定的命令带平台前缀",
     )
     started_at: Mapped[str] = mapped_column(
         String(32), nullable=False, comment="运行开始时间，ISO 字符串"
     )
-    finished_at: Mapped[str | None] = mapped_column(
-        String(32), nullable=True, comment="运行结束时间，ISO 字符串"
+    ended_at: Mapped[str | None] = mapped_column(
+        String(32),
+        nullable=True,
+        comment="运行结束时间，ISO 字符串；失败与中断同样写入，成败看 error",
     )
     error: Mapped[str] = mapped_column(
         Text, nullable=False, default="", comment="运行失败原因，成功时为空"
@@ -183,53 +167,30 @@ class EventLogModel(MappedBase):
 
 class ConversationModel(MappedBase):
     __tablename__ = "conversations"
-    __table_args__ = (
-        ForeignKeyConstraint(
-            ["platform", "job_id"],
-            ["jobs.platform", "jobs.job_id"],
-            ondelete="CASCADE",
-        ),
-    )
+    # AI: 复合主键即业务身份，一岗一条；不设外键，岗位删除后会话仍留存
 
-    id: Mapped[str] = mapped_column(
-        String(36),
-        primary_key=True,
-        default=lambda: str(uuid.uuid7()),
-        comment="UUID7 动作记录标识",
-    )
     platform: Mapped[str] = mapped_column(
-        String(32), nullable=False, comment="动作所属平台，51job 或 boss"
+        String(32), primary_key=True, comment="会话所属平台，51job 或 boss"
     )
     job_id: Mapped[str] = mapped_column(
-        String(64), nullable=False, comment="动作目标岗位的平台内唯一标识"
-    )
-    action_type: Mapped[str] = mapped_column(
-        String(32),
-        nullable=False,
-        comment="动作类型：chat 为发起聊天，apply 为投递简历",
+        String(64), primary_key=True, comment="会话关联岗位的平台内唯一标识"
     )
     status: Mapped[str] = mapped_column(
         String(32),
         nullable=False,
         comment="会话状态：created/greeted/replied/followed_up/closed/failed",
     )
-    attempted_at: Mapped[str | None] = mapped_column(
-        String(32), nullable=True, comment="开始执行动作的时间，ISO 字符串"
-    )
-    finished_at: Mapped[str | None] = mapped_column(
-        String(32), nullable=True, comment="动作结束时间，ISO 字符串"
-    )
-    decision_reason: Mapped[str] = mapped_column(
-        Text, nullable=False, default="", comment="AI 决策理由摘要"
-    )
-    message: Mapped[str] = mapped_column(
-        Text, nullable=False, default="", comment="发送给 HR 或投递时附带的文本"
-    )
-    external_ref: Mapped[str] = mapped_column(
-        String(64), nullable=False, default="", comment="平台侧动作回执标识"
+    pending_message: Mapped[str] = mapped_column(
+        Text,
+        nullable=False,
+        default="",
+        comment="已生成待发送的消息；发送成功后并入 messages 并清空",
     )
     error: Mapped[str] = mapped_column(
-        Text, nullable=False, default="", comment="动作失败原因"
+        Text,
+        nullable=False,
+        default="",
+        comment="会话建立失败原因；仅 status 为 failed 时有值",
     )
     messages: Mapped[list[dict[str, object]]] = mapped_column(
         JSON,
@@ -238,5 +199,8 @@ class ConversationModel(MappedBase):
         comment="会话消息列表，每条含 sender/content/created_at；当前仅记录我方发出的招呼",
     )
     created_at: Mapped[str] = mapped_column(
-        String(32), nullable=False, comment="会话记录创建时间，ISO 字符串"
+        String(32), nullable=False, comment="会话首次建立时间，ISO 字符串"
+    )
+    updated_at: Mapped[str] = mapped_column(
+        String(32), nullable=False, comment="会话最近一次变更时间，ISO 字符串"
     )

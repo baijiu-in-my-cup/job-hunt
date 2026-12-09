@@ -75,7 +75,7 @@
 
 擅用断言，不手写 if + raise。
 
-可见性断言用带 timeout 的 `pw_expect(locator).to_be_visible()` 或 `locator.wait_for()`，禁止瞬时 `is_visible()` 与嵌 JS 的 `wait_for_function`。
+可见性断言用带 timeout 的 `pw_expect(locator).to_be_visible()` 或 `locator.wait_for()`。
 
 ### 捕获响应
 

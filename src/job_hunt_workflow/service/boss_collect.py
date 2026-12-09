@@ -1,4 +1,3 @@
-import asyncio
 import pathlib
 from datetime import datetime
 
@@ -8,7 +7,7 @@ from job_hunt_workflow.browser_manager import BrowserManager
 from job_hunt_workflow.database.repositories import Repositories
 from job_hunt_workflow.platforms.boss import BossPage
 from job_hunt_workflow.platforms.boss.collect import CollectOptions
-from job_hunt_workflow.schemas import EventLog, JobPosting
+from job_hunt_workflow.schemas import Trace
 
 
 class BossCollectService:
@@ -16,60 +15,44 @@ class BossCollectService:
         self.repositories = repositories
 
     async def run(
-        self, state: pathlib.Path, options: CollectOptions, event_type: str
-    ) -> EventLog:
-        # AI: 浏览器生命周期属于 service，CLI 只负责展示 EventLog
-        async with (
-            BrowserManager() as manager,
-            manager.new_browser_context(storage_state=state) as browser_context,
-        ):
-            page = (
-                browser_context.pages[0]
-                if browser_context.pages
-                else await browser_context.new_page()
-            )
-            return await self._run(page, options, event_type)
-
-    async def _run(
-        self, page: Page, options: CollectOptions, event_type: str
-    ) -> EventLog:
-        collected_count = 0
-        new_count = 0
-        updated_count = 0
-        event_log: EventLog | None = None
+        self,
+        storage_state: pathlib.Path,
+        cdp_endpoint_url: str,
+        options: CollectOptions,
+    ) -> Trace:
+        trace = Trace(
+            domain="boss.collect",
+            started_at=datetime.now(),
+            data={"options": options.model_dump()},
+        )
+        self.repositories.traces.save(trace)
 
         try:
-            async for item in BossPage(page).collect(event_type, options):
-                if isinstance(item, JobPosting):
-                    result = self.repositories.jobs.upsert(item)
-                    collected_count += 1
-                    if result == "new":
-                        new_count += 1
-                    else:
-                        updated_count += 1
-                    continue
-
-                event_log = item
-                if item.finished_at is not None:
-                    item.data.update(
-                        collected_count=collected_count,
-                        new_count=new_count,
-                        updated_count=updated_count,
-                    )
-                self.repositories.events.save(item)
-        except (KeyboardInterrupt, asyncio.CancelledError) as exc:
-            # AI: 中断时把已落库的 started 记录补成完整记录，避免留下无原因的半条 EventLog
-            if event_log is not None:
-                event_log.finished_at = datetime.now()
-                event_log.error = f"运行被中断：{type(exc).__name__}"
-                event_log.data.update(
-                    collected_count=collected_count,
-                    new_count=new_count,
-                    updated_count=updated_count,
+            async with (
+                BrowserManager(cdp_endpoint_url=cdp_endpoint_url) as manager,
+                manager.new_browser_context(
+                    storage_state=storage_state
+                ) as browser_context,
+            ):
+                page = (
+                    browser_context.pages[0]
+                    if browser_context.pages
+                    else await browser_context.new_page()
                 )
-                self.repositories.events.save(event_log)
+                trace.data.update(await self._run(page, options))
+        except BaseException as exc:
+            trace.end(exc)
+            self.repositories.traces.save(trace)
             raise
 
-        if event_log is None:
-            raise RuntimeError("采集未产生 EventLog")
-        return event_log
+        trace.end()
+        self.repositories.traces.save(trace)
+        return trace
+
+    async def _run(self, page: Page, options: CollectOptions) -> dict[str, int]:
+        data = {"collected_count": 0, "new_count": 0, "updated_count": 0}
+        async for job in BossPage(page).collect(options):
+            result = self.repositories.jobs.upsert(job)
+            data["collected_count"] += 1
+            data["new_count" if result == "new" else "updated_count"] += 1
+        return data

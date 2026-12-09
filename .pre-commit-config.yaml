@@ -15,9 +15,8 @@ repos:
     exclude: \.(docx|xlsx|png|jpe?g|gif|ico|pdf)$
 
 - repo: https://github.com/astral-sh/ruff-pre-commit
-  rev: v0.17.4
+  rev: v0.17.6
   hooks:
-  # 配置在仓库根 ruff.toml，src = ["src"] 只声明路径、不写死包名。
   - id: ruff-check
     args: [--fix]
   - id: ruff-format

@@ -1,5 +1,9 @@
+from datetime import datetime
+
 from pydantic import AliasGenerator, BaseModel, ConfigDict, Field
 from pydantic.alias_generators import to_camel
+
+from job_hunt_workflow.schemas import JobPosting
 
 
 class BossRawModel(BaseModel):
@@ -66,6 +70,52 @@ class BossJobListItem(BossRawModel):
     industry: int = Field(description="行业编码")
     contact: bool = Field(description="是否已联系标识")
     show_top_position: bool = Field(description="是否置顶岗位标识")
+
+    def to_job_posting(self, *, collected_from: str) -> JobPosting:
+        # AI: 原始项到领域模型的转换是平台知识（URL 模板、camelCase 上下文），
+        # AI: 放在平台侧，schemas 就不必反向依赖 platforms
+        if not self.encrypt_job_id:
+            raise ValueError("BOSS 岗位缺少 encrypt_job_id")
+
+        area_parts = [self.city_name, self.area_district, self.business_district]
+        area = "·".join(part for part in area_parts if part)
+        company_url = (
+            f"https://www.zhipin.com/gongsi/{self.encrypt_brand_id}.html"
+            if self.encrypt_brand_id
+            else ""
+        )
+        collected_at = datetime.now()
+
+        return JobPosting(
+            platform="boss",
+            job_id=self.encrypt_job_id,
+            title=self.job_name,
+            salary=self.salary_desc,
+            area=area,
+            experience=self.job_experience,
+            degree=self.job_degree,
+            company_id=self.encrypt_brand_id,
+            company_name=self.brand_name,
+            company_nature=self.brand_stage_name,
+            company_size=self.brand_scale_name,
+            publish_time=None,
+            job_rank=str(self.item_id),
+            job_url=f"https://www.zhipin.com/job_detail/{self.encrypt_job_id}.html",
+            company_url=company_url,
+            description="",
+            first_seen_at=collected_at,
+            last_seen_at=collected_at,
+            collected_from=collected_from,
+            hr_name=self.boss_name,
+            job_tags=list(self.job_labels),
+            # AI: raw_context 沿用 v0 的 camelCase 键，供后续打招呼动作直接读取
+            raw_context={
+                "securityId": self.security_id,
+                "lid": self.lid,
+                "itemId": self.item_id,
+                "bossOnline": self.boss_online,
+            },
+        )
 
 
 class BossZpData(BossRawModel):

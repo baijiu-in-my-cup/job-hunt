@@ -1,14 +1,11 @@
 import uuid
 from datetime import datetime
-from typing import TYPE_CHECKING, Literal, Self, cast
+from typing import Literal, Self, cast
 
 from pydantic import BaseModel, Field
 from sqlalchemy import Table
 
 from .database.models import JobModel
-
-if TYPE_CHECKING:
-    from .platforms.boss.raw_schemas import BossJobListItem
 
 
 class JobPosting(BaseModel):
@@ -79,75 +76,44 @@ class JobPosting(BaseModel):
     )
 
     @classmethod
-    def form_boss(cls, data: BossJobListItem, collected_from: str) -> Self:
-        if not data.encrypt_job_id:
-            raise ValueError("BOSS 岗位缺少 encrypt_job_id")
-
-        area_parts = [data.city_name, data.area_district, data.business_district]
-        area = "·".join(part for part in area_parts if part)
-        company_url = (
-            f"https://www.zhipin.com/gongsi/{data.encrypt_brand_id}.html"
-            if data.encrypt_brand_id
-            else ""
-        )
-        collected_at = datetime.now()
-
-        return cls(
-            platform="boss",
-            job_id=data.encrypt_job_id,
-            title=data.job_name,
-            salary=data.salary_desc,
-            area=area,
-            experience=data.job_experience,
-            degree=data.job_degree,
-            company_id=data.encrypt_brand_id,
-            company_name=data.brand_name,
-            company_nature=data.brand_stage_name,
-            company_size=data.brand_scale_name,
-            publish_time=None,
-            job_rank=str(data.item_id),
-            job_url=f"https://www.zhipin.com/job_detail/{data.encrypt_job_id}.html",
-            company_url=company_url,
-            description="",
-            first_seen_at=collected_at,
-            last_seen_at=collected_at,
-            collected_from=collected_from,
-            hr_name=data.boss_name,
-            job_tags=list(data.job_labels),
-            # AI: raw_context 沿用 v0 的 camelCase 键，供后续打招呼动作直接读取
-            raw_context={
-                "securityId": data.security_id,
-                "lid": data.lid,
-                "itemId": data.item_id,
-                "bossOnline": data.boss_online,
-            },
-        )
-
-    @classmethod
-    def form_orm(cls, row: JobModel) -> Self:
+    def from_model(cls, row: JobModel) -> Self:
         # AI: 只取业务列；评估与动作字段不在 JobPosting 中，交由 Pydantic 忽略
         columns = cast(Table, JobModel.__table__).columns
         values = {column.name: getattr(row, column.name) for column in columns}
         return cls.model_validate(values)
 
 
-class EventLog(BaseModel):
+class Trace(BaseModel):
     id: str = Field(
         default_factory=lambda: str(uuid.uuid7()),
         description="UUID7 运行记录标识",
     )
-    event_type: str = Field(
-        description="运行类型，格式为 平台.动作，如 boss.collect、boss.eval"
+    domain: str = Field(
+        description="运行所属域，形如 boss.collect、boss.deliver、eval.apply；与具体平台绑定的命令带平台前缀"
     )
     started_at: datetime = Field(description="运行开始时间")
-    finished_at: datetime | None = Field(default=None, description="运行结束时间")
+    ended_at: datetime | None = Field(
+        default=None, description="运行结束时间；失败与中断同样写入，成败看 error"
+    )
     error: str = Field(default="", description="运行失败原因，成功时为空")
     data: dict[str, object] = Field(
         default_factory=dict, description="运行数据，各阶段自行定义内容"
     )
 
+    def __str__(self) -> str:
+        # AI: 运行记录的对外形态就是 JSON，输出格式归模型自己所有，调用方直接 print
+        return self.model_dump_json(indent=2)
 
-# AI: LLM 响应只含判断所需字段；selected_resume 是写库配置，不暴露给模型
+    def end(self, error: BaseException | None = None) -> None:
+        # AI: 收尾规则只此一处：失败与中断同样写 ended_at，成败看 error；
+        # AI: KeyboardInterrupt/CancelledError 的 str() 为空，只留类型名
+        self.ended_at = datetime.now()
+        if error is not None:
+            name = type(error).__name__
+            self.error = f"{name}: {error}" if str(error) else name
+
+
+# AI: LLM 响应只含判断与话术；用哪份简历属于投递阶段的配置，不进评估契约
 class EvaluationItem(BaseModel):
     platform: str = Field(
         description="评估所属平台，51job 或 boss；与 job_id 共同定位岗位"
@@ -159,20 +125,14 @@ class EvaluationItem(BaseModel):
     )
 
 
-class JobEvaluation(EvaluationItem):
-    selected_resume: str = Field(
-        default="",
-        description="当前使用的简历名称；投递阶段未实现，评估阶段留空",
-    )
-
-
 class DeliveryTarget(BaseModel):
+    # AI: 动作指令由 status=created 的会话派生；话术取自会话，岗位只提供页面定位信息
     platform: str = Field(description="动作所属平台，当前为 boss")
     job_id: str = Field(description="目标岗位的平台内唯一标识")
     job_url: str = Field(description="岗位详情页完整 URL，打招呼时直接导航")
     title: str = Field(description="职位名称，用于聊天页校验是否命中目标岗位")
     company_name: str = Field(description="公司名称，用于聊天页校验是否命中目标岗位")
-    greeting_message: str = Field(description="由评估结果生成的打招呼话术")
+    pending_message: str = Field(description="会话中已生成待发送的招呼话术")
 
 
 ConversationStatus = Literal[
@@ -186,39 +146,35 @@ class ChatMessage(BaseModel):
     created_at: datetime = Field(description="消息时间")
 
 
-ActionStatus = Literal["succeeded", "skipped", "failed"]
+# AI: already_done 表示目标状态此前已达成、本次无需重复执行，属于成功的一种；
+# AI: 不用 skipped——那个词在测试框架里是"跳过未执行"，读起来像失败
+ActionStatus = Literal["succeeded", "already_done", "failed"]
 
 
 class ChatResult(BaseModel):
     # AI: 动作结果用模型承载，避免调用方解包 tuple 时错位
     status: ActionStatus = Field(
-        description="动作状态：succeeded 已发出 / skipped 此前已发出 / failed 失败"
+        description="动作状态：succeeded 已发出 / already_done 此前已发出 / failed 失败"
     )
     messages: list[ChatMessage] = Field(description="动作后的会话消息列表")
+    error: str = Field(default="", description="失败原因，成功时为空")
 
 
 class Conversation(BaseModel):
-    id: str = Field(
-        default_factory=lambda: str(uuid.uuid7()),
-        description="UUID7 会话记录标识",
-    )
+    # AI: 会话是独立实体，不随岗位删除；platform + job_id 既是业务身份也是主键
     platform: str = Field(description="会话所属平台，51job 或 boss")
-    job_id: str = Field(description="会话目标岗位的平台内唯一标识")
-    action_type: Literal["chat", "apply"] = Field(
-        description="动作类型：chat 为发起聊天，apply 为投递简历"
-    )
+    job_id: str = Field(description="会话关联岗位的平台内唯一标识")
     status: ConversationStatus = Field(
         description="会话状态：created 已建未发 / greeted 已打招呼 / replied 对方已回复 / followed_up 已跟进 / closed 已结束 / failed 建立失败"
     )
-    attempted_at: datetime | None = Field(
-        default=None, description="开始执行动作的时间"
+    pending_message: str = Field(
+        default="", description="已生成待发送的消息；发送成功后并入 messages 并清空"
     )
-    finished_at: datetime | None = Field(default=None, description="动作结束时间")
-    decision_reason: str = Field(default="", description="AI 决策理由摘要")
-    message: str = Field(default="", description="发送给 HR 的招呼话术")
-    external_ref: str = Field(default="", description="平台侧动作回执标识")
-    error: str = Field(default="", description="会话建立失败原因")
+    error: str = Field(
+        default="", description="会话建立失败原因；仅 status 为 failed 时有值"
+    )
     messages: list[ChatMessage] = Field(
         default_factory=list, description="会话消息列表，当前仅记录我方发出的招呼"
     )
-    created_at: datetime = Field(description="会话记录创建时间")
+    created_at: datetime = Field(description="会话首次建立时间")
+    updated_at: datetime = Field(description="会话最近一次变更时间")
