@@ -55,7 +55,7 @@ class BossCollectService:
 
     async def _run(self, page: Page, options: CollectOptions) -> dict[str, int]:
         results: list[str] = []
-        # AI: 一页岗位共用一个事务，中途失败整页不落库，重跑不会留下半页数据
+        # AI: 整次采集共用一个事务；中途失败整批不落库，采集幂等，重跑即可
         with self.database.session() as db_session:
             repositories = Repositories(db_session)
             async for job in BossPage(page).collect(options):
