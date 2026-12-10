@@ -24,3 +24,4 @@ blob-report/
 .playwright/
 .chrome-profile/
 .chrome-profile-*/
+.playwright-cli/
