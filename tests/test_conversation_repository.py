@@ -125,18 +125,48 @@ def test_save_inserts_when_conversation_missing(database: Database) -> None:
     assert row.created_at == row.updated_at
 
 
-def test_pending_returns_queued_conversation(database: Database) -> None:
+def test_to_deliver_returns_queued_conversation(database: Database) -> None:
     seed(database)
 
     with database.session() as db_session:
         repositories = Repositories(db_session)
-        conversations = repositories.conversations.pending(10, "boss")
+        conversations = repositories.conversations.to_deliver(10, "boss")
 
     assert [item.job_id for item in conversations] == ["job-1"]
     assert conversations[0].pending_message == GREETING
 
 
-def test_pending_excludes_hr_initiated(database: Database) -> None:
+def test_to_deliver_order_is_stable_when_created_at_ties(database: Database) -> None:
+    # AI: 同一批插入的 created_at 相同，rowid 兜底保证取数按入队顺序，不受执行计划影响
+    job_ids = ["job-1", "job-2", "job-3"]
+    stamped = CREATED_AT.isoformat()
+    with database.session() as session:
+        for job_id in job_ids:
+            session.add(
+                ConversationModel(
+                    platform="boss",
+                    job_id=job_id,
+                    status="pending",
+                    initiator="ai",
+                    retry_count=0,
+                    pending_message=GREETING,
+                    error=None,
+                    messages=[],
+                    created_at=stamped,
+                    updated_at=stamped,
+                )
+            )
+
+    results = []
+    for _ in range(2):
+        with database.session() as db_session:
+            conversations = Repositories(db_session).conversations.to_deliver(2, "boss")
+        results.append([item.job_id for item in conversations])
+
+    assert results[0] == results[1] == job_ids[:2]
+
+
+def test_to_deliver_excludes_hr_initiated(database: Database) -> None:
     seed(database)
     with database.session() as session:
         row = session.get(ConversationModel, ("boss", "job-1"))
@@ -145,7 +175,7 @@ def test_pending_excludes_hr_initiated(database: Database) -> None:
 
     with database.session() as db_session:
         repositories = Repositories(db_session)
-        assert repositories.conversations.pending(10, "boss") == []
+        assert repositories.conversations.to_deliver(10, "boss") == []
 
 
 def test_get_jobs_returns_only_existing(database: Database) -> None:

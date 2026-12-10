@@ -1,6 +1,6 @@
 from datetime import datetime
 
-from sqlalchemy import select, tuple_
+from sqlalchemy import literal_column, select, tuple_
 from sqlalchemy.orm import Session
 
 from job_hunt.database.models import ConversationModel
@@ -14,7 +14,7 @@ class ConversationRepository:
     def __init__(self, db_session: Session) -> None:
         self._db_session = db_session
 
-    def pending(self, limit: int, platform: str) -> list[Conversation]:
+    def to_deliver(self, limit: int, platform: str) -> list[Conversation]:
         # AI: 待发队列是 AI 尚未发出、未超重试上限的会话；别人先开口的不重发
         stmt = (
             select(ConversationModel)
@@ -24,10 +24,11 @@ class ConversationRepository:
                 ConversationModel.initiator == "ai",
                 ConversationModel.retry_count < MAX_DELIVERY_RETRIES,
             )
-            # AI: 首次尝试排在重试之前，重试不会挤掉新岗位
+            # AI: 首次尝试排在重试之前；created_at 相同时靠插入顺序兜底，避免 SQLite 按执行计划乱序
             .order_by(
                 ConversationModel.retry_count.asc(),
                 ConversationModel.created_at.desc(),
+                literal_column("rowid").asc(),
             )
             .limit(limit)
         )

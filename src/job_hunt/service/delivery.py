@@ -54,7 +54,7 @@ class BossDeliveryService:
     ) -> dict[str, object]:
         with self.database.session() as db_session:
             repositories = Repositories(db_session)
-            conversations = repositories.conversations.pending(limit, "boss")
+            conversations = repositories.conversations.to_deliver(limit, "boss")
             jobs = {
                 job.job_id: job
                 for job in repositories.jobs.get_jobs(
@@ -87,6 +87,6 @@ class BossDeliveryService:
         return {
             "target_count": len(targets),
             "sent": statuses.count("sent"),
-            "pending": statuses.count("pending"),
+            "not_sent": statuses.count("pending"),
             "failures": failures,
         }

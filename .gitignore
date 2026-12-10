@@ -16,6 +16,9 @@ input/
 output/
 .workbuddy/
 
+# Local experiment artifacts
+experiment/
+
 # Playwright runtime artifacts
 .playwright-mcp/
 test-results/
