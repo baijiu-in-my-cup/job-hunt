@@ -1,30 +1,15 @@
 import asyncio
 from collections.abc import AsyncIterator
-from datetime import datetime
 
 from pydantic import BaseModel, Field, model_validator
 from rebrowser_playwright.async_api import Page
 from rebrowser_playwright.async_api import expect as pw_expect
 
-from job_hunt.schemas import (
-    ActionStatus,
-    Conversation,
-    ConversationStatus,
-    DeliveryTarget,
-    JobPosting,
-    TimeInterval,
-)
+from job_hunt.schemas import DeliveryTarget, JobPosting, TimeInterval
 
 from .collect import CollectOptions, CollectWorker
 from .delivery import ChatWorker
-
-# AI: 非 AI 开启的两种动作合并为 taken_over，是人还是 HR 先开口留在 messages 首条
-CONVERSATION_STATUS_BY_ACTION: dict[ActionStatus, ConversationStatus] = {
-    "succeeded": "greeted",
-    "failed": "failed",
-    "created_by_human": "taken_over",
-    "created_by_hr": "taken_over",
-}
+from .raw_schemas import BossChatObservation
 
 
 class ChatOptions(BaseModel):
@@ -69,25 +54,11 @@ class BossPage:
         self,
         targets: list[DeliveryTarget],
         options: ChatOptions | None = None,
-    ) -> AsyncIterator[Conversation]:
+    ) -> AsyncIterator[BossChatObservation]:
         options = options or ChatOptions()
         await self.expect_to_login()
         for index, target in enumerate(targets):
-            started_at = datetime.now()
-            result = await ChatWorker(page=self.page, target=target).run()
-            yield Conversation(
-                platform=target.platform,
-                job_id=target.job_id,
-                # AI: 会话只记阶段；succeeded 含此前已发，本次是否真发不落库
-                status=CONVERSATION_STATUS_BY_ACTION[result.status],
-                # AI: 没发出去的才留着待发内容，发出去或本就发过的都清空
-                pending_message=target.pending_message
-                if result.status == "failed"
-                else "",
-                error=result.error,
-                messages=result.messages,
-                created_at=started_at,
-                updated_at=datetime.now(),
-            )
+            # AI: 平台层只产出观察结果，会话状态与发起方由 service 解释
+            yield await ChatWorker(page=self.page, target=target).run()
             if index < len(targets) - 1:
                 await asyncio.sleep(options.greeting_interval.sample())

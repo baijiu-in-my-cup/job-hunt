@@ -11,6 +11,9 @@ UPSERT_IMMUTABLE_FIELDS = {
     "first_seen_at",
 }
 
+# AI: 连续失败超过这个次数就不再自动重试，避免永久失败的岗位反复消耗配额
+MAX_DELIVERY_RETRIES = 3
+
 
 class JobRepository:
     def __init__(self, database: Database) -> None:
@@ -54,7 +57,7 @@ class JobRepository:
             return JobPosting.from_model(row) if row is not None else None
 
     def pending_delivery(self, limit: int, platform: str) -> list[DeliveryTarget]:
-        # AI: 待发队列就是 status=created 的会话；join 不到说明岗位已删，这种会话自然排除
+        # AI: 待发队列是 AI 尚未发出、未超重试上限的会话；别人先开口的不重发
         with self.database.session() as session:
             stmt = (
                 select(ConversationModel, JobModel)
@@ -67,9 +70,15 @@ class JobRepository:
                 )
                 .where(
                     ConversationModel.platform == platform,
-                    ConversationModel.status == "created",
+                    ConversationModel.status == "pending",
+                    ConversationModel.initiator == "ai",
+                    ConversationModel.retry_count < MAX_DELIVERY_RETRIES,
                 )
-                .order_by(ConversationModel.created_at.desc())
+                # AI: 首次尝试排在重试之前，重试不会挤掉新岗位
+                .order_by(
+                    ConversationModel.retry_count.asc(),
+                    ConversationModel.created_at.desc(),
+                )
                 .limit(limit)
             )
             rows = session.execute(stmt).all()

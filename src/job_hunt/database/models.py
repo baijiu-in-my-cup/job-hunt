@@ -157,8 +157,8 @@ class TraceModel(MappedBase):
         nullable=True,
         comment="运行结束时间，ISO 字符串；失败与中断同样写入，成败看 error",
     )
-    error: Mapped[str] = mapped_column(
-        Text, nullable=False, default="", comment="运行失败原因，成功时为空"
+    error: Mapped[str | None] = mapped_column(
+        Text, nullable=True, comment="运行失败原因，成功时为 NULL"
     )
     data: Mapped[dict[str, object]] = mapped_column(
         JSON, nullable=False, default=dict, comment="运行数据，各阶段自行定义内容"
@@ -178,7 +178,18 @@ class ConversationModel(MappedBase):
     status: Mapped[str] = mapped_column(
         String(32),
         nullable=False,
-        comment="会话状态：created/greeted/replied/followed_up/closed/failed",
+        comment="会话状态：pending/sent",
+    )
+    initiator: Mapped[str] = mapped_column(
+        String(16),
+        nullable=False,
+        default="ai",
+        comment="会话发起方：ai/human/hr，与 status 正交，AI 后续介入不改变",
+    )
+    retry_count: Mapped[int] = mapped_column(
+        nullable=False,
+        default=0,
+        comment="连续失败次数，成功清零；达到上限后不再自动入队",
     )
     pending_message: Mapped[str] = mapped_column(
         Text,
@@ -186,11 +197,10 @@ class ConversationModel(MappedBase):
         default="",
         comment="已生成待发送的消息；发送成功后并入 messages 并清空",
     )
-    error: Mapped[str] = mapped_column(
+    error: Mapped[str | None] = mapped_column(
         Text,
-        nullable=False,
-        default="",
-        comment="会话建立失败原因；仅 status 为 failed 时有值",
+        nullable=True,
+        comment="最近一次尝试的失败原因，成功时为 NULL",
     )
     messages: Mapped[list[dict[str, object]]] = mapped_column(
         JSON,

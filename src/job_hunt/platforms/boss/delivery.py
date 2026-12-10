@@ -4,21 +4,19 @@ from loguru import logger
 from rebrowser_playwright.async_api import Locator, Page, Response
 from rebrowser_playwright.async_api import expect as pw_expect
 
-from job_hunt.schemas import (
-    ActionStatus,
-    ChatMessage,
-    ChatResult,
-    DeliveryTarget,
-)
+from job_hunt.schemas import DeliveryTarget
 
-from .raw_schemas import BossChatHistoryResponse, BossChatTextMessage
+from .raw_schemas import (
+    BossChatHistoryResponse,
+    BossChatMessage,
+    BossChatObservation,
+    BossChatTextMessage,
+)
 
 
 class ActionFailure(Exception):
-    # AI: 失败态由异常承载，status 供落库与编排层停批；成功路径不靠异常返回
-    def __init__(self, status: ActionStatus, message: str) -> None:
-        super().__init__(message)
-        self.status = status
+    # AI: 失败由异常承载，run 统一收成 observation.error；成功路径不靠异常返回
+    pass
 
 
 class ChatWorker:
@@ -50,10 +48,10 @@ class ChatWorker:
         return "historyMsg" in response.url and response.ok
 
     @staticmethod
-    def _parse_messages(payload: object) -> list[ChatMessage]:
+    def _parse_messages(payload: object) -> list[BossChatMessage]:
         # AI: 响应结构交给 Pydantic 严格校验，结构异常显式抛出，不静默返回空
         history = BossChatHistoryResponse.model_validate(payload)
-        messages: list[ChatMessage] = []
+        messages: list[BossChatMessage] = []
         for item in history.zp_data.messages:
             # AI: 只取文本消息；type=3/4 是职位卡片与系统推广，不是对话内容
             if item.get("type") != 1:
@@ -62,17 +60,17 @@ class ChatWorker:
             if not text.body.content.strip():
                 continue
             messages.append(
-                ChatMessage(
+                BossChatMessage(
                     sender="hr" if text.received else "me",
                     content=text.body.content,
-                    created_at=datetime.fromtimestamp(text.time / 1000),
+                    sent_at=datetime.fromtimestamp(text.time / 1000),
                 )
             )
         return messages
 
     async def _click_continue(
         self, continue_locator: Locator
-    ) -> tuple[str, list[ChatMessage]]:
+    ) -> tuple[str, list[BossChatMessage]]:
         # AI: 点击即发起 getBossData 与 historyMsg，用 expect_response 包住触发动作
         async with (
             self.page.expect_response(self._is_boss_data) as boss_info,
@@ -85,22 +83,24 @@ class ChatWorker:
         messages = self._parse_messages(await (await history_info.value).json())
         return actual, messages
 
-    async def run(self) -> ChatResult:
-        # AI: 失败一律收成 ChatResult；只兜 Exception，吞掉 CancelledError 会让 Ctrl+C 失效
+    async def run(self) -> BossChatObservation:
+        # AI: 平台层只报观察结果；失败也只是一次观察，status 由 service 解释
         try:
             return await self._run()
-        except ActionFailure as exc:
-            # AI: 断言失败带整段 call log，截断避免污染 conversations.error
-            return ChatResult(status=exc.status, messages=[], error=str(exc)[:300])
         except Exception as exc:
-            # AI: 平台 DOM 异常统一落为 failed，避免单个岗位异常中断整批
-            logger.exception("单个岗位打招呼出现异常")
-            return ChatResult(status="failed", messages=[], error=str(exc)[:300])
+            # AI: 断言失败自带整段 call log，再打一次堆栈只会淹没真正原因
+            if not isinstance(exc, ActionFailure):
+                logger.exception("单个岗位打招呼出现异常")
+            # AI: 失败原因保证非空，None 才表示无失败；空描述用异常类名兜底
+            return BossChatObservation(
+                job_id=self.target.job_id,
+                error=(str(exc).strip() or type(exc).__name__)[:300],
+            )
 
-    async def _run(self) -> ChatResult:
+    async def _run(self) -> BossChatObservation:
         message = self.target.pending_message.strip()
         if not message:
-            raise ActionFailure("failed", "缺少待发话术，请先运行 eval-apply")
+            raise ActionFailure("缺少待发话术，请先运行 eval-apply")
         await self.page.goto(self.target.job_url, wait_until="domcontentloaded")
 
         # AI: 两种入口精确分流，避免正则一次命中导致的模糊定位
@@ -112,9 +112,13 @@ class ChatWorker:
             return await self._greet_from_thread(
                 message=message, continue_locator=continue_locator
             )
-        return await self._greet_from_modal(message=message, start_locator=start_locator)
+        return await self._greet_from_modal(
+            message=message, start_locator=start_locator
+        )
 
-    async def _greet_from_modal(self, message: str, start_locator: Locator) -> ChatResult:
+    async def _greet_from_modal(
+        self, message: str, start_locator: Locator
+    ) -> BossChatObservation:
         # AI: 首次弹描述框不跳转，不发 historyMsg；发出的话术作为唯一一条消息
         await start_locator.click()
         modal_input_locator = self.page.get_by_placeholder("请简短描述您的问题")
@@ -127,31 +131,26 @@ class ChatWorker:
             echo_locator=self.page.locator(".message-list"),
             message=message,
         )
-        return ChatResult(
-            status="succeeded",
+        return BossChatObservation(
+            job_id=self.target.job_id,
+            sent=True,
             messages=[
-                ChatMessage(sender="me", content=message, created_at=datetime.now())
+                BossChatMessage(sender="me", content=message, sent_at=datetime.now())
             ],
         )
 
     async def _greet_from_thread(
         self, message: str, continue_locator: Locator
-    ) -> ChatResult:
+    ) -> BossChatObservation:
         actual, messages = await self._click_continue(continue_locator)
         # AI: 先按 job_id 精确校验，同名公司/职位也能区分
         if actual != self.target.job_id:
             raise ActionFailure(
-                "failed",
-                f"聊天页岗位与目标不符：期望 {self.target.job_id}，实际 {actual}",
+                f"聊天页岗位与目标不符：期望 {self.target.job_id}，实际 {actual}"
             )
-        # AI: 会话非空就不再插话，人类已主动沟通过时 AI 必须退出
+        # AI: 会话非空就不发，避免重复插话；该判断依赖页面现场，暂留平台层
         if messages:
-            if any(item.sender == "me" and item.content == message for item in messages):
-                return ChatResult(status="succeeded", messages=messages)
-            status: ActionStatus = (
-                "created_by_hr" if messages[0].sender == "hr" else "created_by_human"
-            )
-            return ChatResult(status=status, messages=messages)
+            return BossChatObservation(job_id=self.target.job_id, messages=messages)
         # AI: #chat-input 是 contenteditable div，ARIA 无精确 name，用 id 唯一定位
         chat_input_locator = self.page.locator("#chat-input")
         # AI: .chat-conversation 是当前会话消息区，比 .chat-container 更贴近对话内容
@@ -163,6 +162,8 @@ class ChatWorker:
             message=message,
         )
         messages.append(
-            ChatMessage(sender="me", content=message, created_at=datetime.now())
+            BossChatMessage(sender="me", content=message, sent_at=datetime.now())
         )
-        return ChatResult(status="succeeded", messages=messages)
+        return BossChatObservation(
+            job_id=self.target.job_id, sent=True, messages=messages
+        )

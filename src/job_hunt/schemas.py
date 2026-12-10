@@ -120,7 +120,8 @@ class Trace(BaseModel):
     ended_at: datetime | None = Field(
         default=None, description="运行结束时间；失败与中断同样写入，成败看 error"
     )
-    error: str = Field(default="", description="运行失败原因，成功时为空")
+    # AI: 无失败用 None 表达，不用空串——空串是被迫的哨兵，None 才是「没有」
+    error: str | None = Field(default=None, description="运行失败原因，成功时为 null")
     data: dict[str, object] = Field(
         default_factory=dict, description="运行数据，各阶段自行定义内容"
     )
@@ -159,7 +160,7 @@ class EvaluationItem(BaseModel):
 
 
 class DeliveryTarget(BaseModel):
-    # AI: 动作指令由 status=created 的会话派生；话术取自会话，岗位只提供页面定位信息
+    # AI: 动作指令由 status=pending 且 initiator=ai 的会话派生；话术取自会话，岗位只提供页面定位信息
     platform: str = Field(description="动作所属平台，当前为 boss")
     job_id: str = Field(description="目标岗位的平台内唯一标识")
     job_url: str = Field(description="岗位详情页完整 URL，打招呼时直接导航")
@@ -168,15 +169,11 @@ class DeliveryTarget(BaseModel):
     pending_message: str = Field(description="会话中已生成待发送的招呼话术")
 
 
-ConversationStatus = Literal[
-    "created",
-    "greeted",
-    "replied",
-    "followed_up",
-    "closed",
-    "taken_over",
-    "failed",
-]
+# AI: 只讲「AI 是否已发出」，与「谁先开口」正交；失败仍是 pending，靠 retry_count 与 error 表达
+ConversationStatus = Literal["pending", "sent"]
+
+# AI: 只讲「谁先开口」，与 status 正交；AI 后续介入不改变发起方
+ConversationInitiator = Literal["ai", "human", "hr"]
 
 
 class ChatMessage(BaseModel):
@@ -185,36 +182,24 @@ class ChatMessage(BaseModel):
     created_at: datetime = Field(description="消息时间")
 
 
-# AI: 四态回答「谁开启了这个会话」，不记本次是否真发；不用 skipped，那词在测试框架里指跳过未执行
-ActionStatus = Literal[
-    "succeeded",
-    "failed",
-    "created_by_human",
-    "created_by_hr",
-]
-
-
-class ChatResult(BaseModel):
-    # AI: 动作结果用模型承载，避免调用方解包 tuple 时错位
-    status: ActionStatus = Field(
-        description="动作状态：succeeded 由本人开启（含此前已发）/ failed 失败 / created_by_human 人类先开口 / created_by_hr HR 先开口"
-    )
-    messages: list[ChatMessage] = Field(description="动作后的会话消息列表")
-    error: str = Field(default="", description="失败原因，成功时为空")
-
-
 class Conversation(BaseModel):
     # AI: 会话是独立实体，不随岗位删除；platform + job_id 既是业务身份也是主键
     platform: str = Field(description="会话所属平台，51job 或 boss")
     job_id: str = Field(description="会话关联岗位的平台内唯一标识")
     status: ConversationStatus = Field(
-        description="会话状态：created 已建未发 / greeted 已打招呼 / replied 对方已回复 / followed_up 已跟进 / closed 已结束 / taken_over 会话由人类或 HR 开启，AI 不再介入 / failed 建立失败"
+        description="会话状态：pending AI 尚未发出话术 / sent AI 已发出"
+    )
+    initiator: ConversationInitiator = Field(
+        description="会话发起方：ai AI 发起 / human 本人先开口 / hr HR 先开口"
+    )
+    retry_count: int = Field(
+        default=0, description="连续失败次数，成功清零；达到上限后不再自动入队"
     )
     pending_message: str = Field(
         default="", description="已生成待发送的消息；发送成功后并入 messages 并清空"
     )
-    error: str = Field(
-        default="", description="会话建立失败原因；仅 status 为 failed 时有值"
+    error: str | None = Field(
+        default=None, description="最近一次尝试的失败原因，成功时为 null"
     )
     messages: list[ChatMessage] = Field(
         default_factory=list, description="会话消息列表，当前仅记录我方发出的招呼"

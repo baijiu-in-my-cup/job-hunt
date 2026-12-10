@@ -68,13 +68,15 @@ class EvaluationRepository:
                             ConversationModel(
                                 platform=item.platform,
                                 job_id=item.job_id,
-                                status="created",
+                                status="pending",
+                                initiator="ai",
+                                retry_count=0,
                                 pending_message=item.greeting_message,
                                 created_at=now.isoformat(),
                                 updated_at=now.isoformat(),
                             )
                         )
-                elif conversation is not None and conversation.status == "created":
+                elif conversation is not None and conversation.status == "pending":
                     to_discard.append(conversation)
 
             session.add_all(to_create)
