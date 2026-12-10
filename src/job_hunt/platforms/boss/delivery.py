@@ -18,19 +18,17 @@ class ChatWorker:
     def __init__(self, page: Page, target: DeliveryTarget) -> None:
         self.page = page
         self.target = target
+        # AI: locator 是查询描述符而非元素引用，页面重载后仍指向新页面，构造时建一次即可
+        self._start_locator = page.get_by_role("link", name="立即沟通", exact=True)
+        self._continue_locator = page.get_by_role("link", name="继续沟通", exact=True)
 
     async def _send(
-        self,
-        area_locator: Locator,
-        send_locator: Locator,
-        echo_locator: Locator,
-        message: str,
+        self, *, area_locator: Locator, send_locator: Locator, message: str
     ) -> None:
+        # AI: 只负责投递；是否发出由会话历史判定，前端回显证明不了发送成功
         await area_locator.type(message, delay=30)
         await pw_expect(send_locator).to_be_enabled()
         await send_locator.click()
-        # AI: 回显确认话术进入会话；容器本就有系统文案，非空证明不了发送成功
-        await pw_expect(echo_locator).to_contain_text(message[:15])
 
     @staticmethod
     def _is_boss_data(response: Response) -> bool:
@@ -43,7 +41,7 @@ class ChatWorker:
         return "historyMsg" in response.url and response.ok
 
     @staticmethod
-    def _parse_messages(payload: object) -> list[ChatMessage]:
+    def _parse_messages(payload: object, *, boss_uid: int) -> list[ChatMessage]:
         # AI: 响应结构交给 Pydantic 严格校验，结构异常显式抛出，不静默返回空
         history = BossChatHistoryResponse.model_validate(payload)
         messages: list[ChatMessage] = []
@@ -52,31 +50,30 @@ class ChatWorker:
             if item.get("type") != 1:
                 continue
             text = BossChatTextMessage.model_validate(item)
-            if not text.body.content.strip():
+            if not text.body.text.strip():
                 continue
             messages.append(
                 ChatMessage(
-                    sender="hr" if text.received else "me",
-                    content=text.body.content,
+                    sender="hr" if text.sender.uid == boss_uid else "me",
+                    content=text.body.text,
                     created_at=datetime.fromtimestamp(text.time / 1000),
                 )
             )
         return messages
 
-    async def _click_continue(
-        self, continue_locator: Locator
-    ) -> tuple[str, list[ChatMessage]]:
+    async def _click_continue(self) -> tuple[str, list[ChatMessage]]:
         # AI: 点击即发起 getBossData 与 historyMsg，用 expect_response 包住触发动作
         async with (
             self.page.expect_response(self._is_boss_data) as boss_info,
             self.page.expect_response(self._is_history) as history_info,
         ):
-            await continue_locator.click()
+            await self._continue_locator.click()
             await self.page.wait_for_url("**/web/geek/chat**")
-        boss_body = await (await boss_info.value).json()
-        actual = boss_body["zpData"]["data"]["encryptJobId"]
-        messages = self._parse_messages(await (await history_info.value).json())
-        return actual, messages
+        boss_data = (await (await boss_info.value).json())["zpData"]["data"]
+        messages = self._parse_messages(
+            await (await history_info.value).json(), boss_uid=boss_data["bossId"]
+        )
+        return boss_data["encryptJobId"], messages
 
     async def run(self) -> BossChatSnapshot:
         # AI: 失败也产一份完整结论，error 非空；调用方不必区分异常与正常返回
@@ -99,48 +96,28 @@ class ChatWorker:
         if not message:
             raise ActionFailure("缺少待发话术，请先运行 eval-apply")
         await self.page.goto(self.target.job_url, wait_until="domcontentloaded")
-
         # AI: 两种入口精确分流，避免正则一次命中导致的模糊定位
-        start_locator = self.page.get_by_role("link", name="立即沟通", exact=True)
-        continue_locator = self.page.get_by_role("link", name="继续沟通", exact=True)
-        await pw_expect(continue_locator.or_(start_locator)).to_be_visible()
+        await pw_expect(self._continue_locator.or_(self._start_locator)).to_be_visible()
         # AI: 用 count 判存在而非 is_visible：未渲染时 click 会等可见，is_visible 的分流结论无法补救
-        if await continue_locator.count():
-            return await self._greet_from_thread(
-                message=message, continue_locator=continue_locator
-            )
-        return await self._greet_from_modal(
-            message=message, start_locator=start_locator
-        )
+        if await self._continue_locator.count():
+            return await self._greet_from_thread(message=message)
+        return await self._greet_from_modal(message=message)
 
-    async def _greet_from_modal(
-        self, message: str, start_locator: Locator
-    ) -> BossChatSnapshot:
+    async def _greet_from_modal(self, *, message: str) -> BossChatSnapshot:
         # AI: 首次弹描述框不跳转，不发 historyMsg，拿不到既有会话
-        await start_locator.click()
+        await self._start_locator.click()
         modal_input_locator = self.page.get_by_placeholder("请简短描述您的问题")
         # AI: 带超时的断言替代瞬时 is_visible，等待弹框渲染完成
         await pw_expect(modal_input_locator).to_be_visible()
-        # AI: 弹框发送控件无 button role，只能用 class 定位
-        await self._send(
+        # AI: 弹框发送控件无 button role，只能用 class 定位；实测弹框内该类唯一
+        return await self._send_and_verify(
+            message=message,
             area_locator=modal_input_locator,
             send_locator=self.page.locator(".send-message"),
-            echo_locator=self.page.locator(".message-list"),
-            message=message,
-        )
-        return BossChatSnapshot(
-            job_id=self.target.job_id,
-            status="sent",
-            initiator="ai",
-            messages=[
-                ChatMessage(sender="me", content=message, created_at=datetime.now())
-            ],
         )
 
-    async def _greet_from_thread(
-        self, message: str, continue_locator: Locator
-    ) -> BossChatSnapshot:
-        actual, messages = await self._click_continue(continue_locator)
+    async def _greet_from_thread(self, *, message: str) -> BossChatSnapshot:
+        actual, messages = await self._click_continue()
         # AI: 先按 job_id 精确校验，同名公司/职位也能区分
         if actual != self.target.job_id:
             raise ActionFailure(
@@ -152,20 +129,33 @@ class ChatWorker:
                 job_id=self.target.job_id, messages=messages, greeting=message
             )
         # AI: #chat-input 是 contenteditable div，ARIA 无精确 name，用 id 唯一定位
-        chat_input_locator = self.page.locator("#chat-input")
-        # AI: .chat-conversation 是当前会话消息区，比 .chat-container 更贴近对话内容
-        conversation_locator = self.page.locator(".chat-conversation")
-        await self._send(
-            area_locator=chat_input_locator,
-            send_locator=self.page.get_by_role("button", name="发送"),
-            echo_locator=conversation_locator,
+        return await self._send_and_verify(
             message=message,
+            area_locator=self.page.locator("#chat-input"),
+            send_locator=self.page.get_by_role("button", name="发送", exact=True),
         )
-        return BossChatSnapshot(
-            job_id=self.target.job_id,
-            status="sent",
-            initiator="ai",
-            messages=[
-                ChatMessage(sender="me", content=message, created_at=datetime.now())
-            ],
+
+    async def _send_and_verify(
+        self,
+        *,
+        message: str,
+        area_locator: Locator,
+        send_locator: Locator,
+    ) -> BossChatSnapshot:
+        await self._send(
+            area_locator=area_locator, send_locator=send_locator, message=message
+        )
+        # AI: 回岗位页核对；入口未切到「继续沟通」即消息没落库，等到超时便判失败
+        await self.page.goto(self.target.job_url, wait_until="domcontentloaded")
+        await pw_expect(self._continue_locator).to_be_visible()
+        actual, messages = await self._click_continue()
+        if actual != self.target.job_id:
+            raise ActionFailure(
+                f"聊天页岗位与目标不符：期望 {self.target.job_id}，实际 {actual}"
+            )
+        # AI: 入口已切换而历史里没有这句话术，说明没落库，判失败而不是重发
+        if not messages:
+            raise ActionFailure("话术已发送但会话中没有该消息")
+        return BossChatSnapshot.from_history(
+            job_id=self.target.job_id, messages=messages, greeting=message
         )

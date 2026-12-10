@@ -130,14 +130,19 @@ class BossJobListResponse(BossRawModel):
     zp_data: BossZpData = Field(description="岗位列表数据")
 
 
+class BossChatUser(BossRawModel):
+    uid: int = Field(description="平台用户唯一标识")
+
+
 class BossChatTextBody(BossRawModel):
-    content: str = Field(description="文本消息正文")
+    text: str = Field(description="文本消息正文")
 
 
 class BossChatTextMessage(BossRawModel):
-    received: bool = Field(description="true 为 HR 发来，false 为本人发出")
+    # AI: received 在系统卡片与我方消息上恒为 true，不表示收发方向；方向只能由发出方 uid 判定
     time: int = Field(description="毫秒级时间戳")
     body: BossChatTextBody = Field(description="文本消息内容")
+    sender: BossChatUser = Field(alias="from", description="消息发出方")
 
 
 class BossChatHistoryData(BossRawModel):
