@@ -3,6 +3,8 @@ import pathlib
 from datetime import datetime
 from typing import cast
 
+from pydantic import BaseModel, Field
+
 from job_hunt.database.repositories import Repositories
 from job_hunt.schemas import (
     EvaluationItem,
@@ -92,6 +94,14 @@ class LLMContext:
         }
 
 
+class EvaluationSummary(BaseModel):
+    evaluated_count: int = Field(
+        description="本次写入评估结论的岗位数，重复岗位只计一次"
+    )
+    created_count: int = Field(description="新建待发会话的数量")
+    discarded_count: int = Field(description="撤回待发会话的数量")
+
+
 class EvaluationService:
     def __init__(self, repositories: Repositories) -> None:
         self.repositories = repositories
@@ -112,12 +122,21 @@ class EvaluationService:
 
     def apply(self, items: list[EvaluationItem]) -> Trace:
         started_at = datetime.now()
-        summary = self.repositories.evaluations.apply(items=items, now=started_at)
+        # AI: 同批重复岗位以最后一条为准；去重只为防主键冲突，写入顺序本身已是后者覆盖前者
+        selected = list({(item.platform, item.job_id): item for item in items}.values())
+        self.repositories.jobs.apply_evaluations(selected)
+        created, discarded = self.repositories.conversations.sync_evaluations(
+            selected, started_at
+        )
         trace = Trace(
             domain="eval.apply",
             started_at=started_at,
             ended_at=datetime.now(),
-            data=summary.model_dump(),
+            data=EvaluationSummary(
+                evaluated_count=len(selected),
+                created_count=created,
+                discarded_count=discarded,
+            ).model_dump(),
         )
         self.repositories.traces.save(trace)
         return trace

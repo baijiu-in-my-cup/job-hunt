@@ -1,11 +1,11 @@
 from datetime import datetime
 
-from sqlalchemy import select
+from sqlalchemy import select, tuple_
 from sqlalchemy.orm import Session
 
 from job_hunt.database.models import ConversationModel
 from job_hunt.database.sqlite_engine import Database
-from job_hunt.schemas import BossChatSnapshot, Conversation
+from job_hunt.schemas import BossChatSnapshot, Conversation, EvaluationItem
 
 # AI: 连续失败超过这个次数就不再自动重试，避免永久失败的岗位反复消耗配额
 MAX_DELIVERY_RETRIES = 3
@@ -35,6 +35,51 @@ class ConversationRepository:
             )
             rows = list(session.scalars(stmt).all())
         return [Conversation.model_validate(row) for row in rows]
+
+    def sync_evaluations(
+        self, items: list[EvaluationItem], now: datetime
+    ) -> tuple[int, int]:
+        # AI: 有意向且尚无会话则建待发记录；撤回意向且尚未发出则删，已发出的留作历史
+        if not items:
+            return 0, 0
+        keys = [(item.platform, item.job_id) for item in items]
+        created = 0
+        discarded = 0
+        with self.database.session() as session:
+            existing = {
+                (row.platform, row.job_id): row
+                for row in session.scalars(
+                    select(ConversationModel).where(
+                        tuple_(
+                            ConversationModel.platform, ConversationModel.job_id
+                        ).in_(keys)
+                    )
+                )
+            }
+            for item in items:
+                conversation = existing.get((item.platform, item.job_id))
+                if item.interested and conversation is None:
+                    session.add(
+                        ConversationModel(
+                            platform=item.platform,
+                            job_id=item.job_id,
+                            status="pending",
+                            initiator="ai",
+                            retry_count=0,
+                            pending_message=item.greeting_message,
+                            created_at=now.isoformat(),
+                            updated_at=now.isoformat(),
+                        )
+                    )
+                    created += 1
+                elif (
+                    not item.interested
+                    and conversation is not None
+                    and conversation.status == "pending"
+                ):
+                    session.delete(conversation)
+                    discarded += 1
+        return created, discarded
 
     def save(self, platform: str, snapshot: BossChatSnapshot) -> None:
         # AI: 快照只带会话内容，platform / created_at / retry_count 由仓储按现有记录补齐

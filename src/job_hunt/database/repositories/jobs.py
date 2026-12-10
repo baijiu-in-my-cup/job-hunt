@@ -1,8 +1,8 @@
-from sqlalchemy import select
+from sqlalchemy import select, tuple_
 
 from job_hunt.database.models import JobModel
 from job_hunt.database.sqlite_engine import Database
-from job_hunt.schemas import JobPosting
+from job_hunt.schemas import EvaluationItem, JobPosting
 
 # AI: 采集 upsert 不可覆盖的字段：主键与首次采集时间由历史维护，动作/评估字段由各自流程写入
 UPSERT_IMMUTABLE_FIELDS = {
@@ -64,3 +64,26 @@ class JobRepository:
             )
             rows = session.scalars(stmt).all()
         return [JobPosting.from_model(row) for row in rows]
+
+    def apply_evaluations(self, items: list[EvaluationItem]) -> None:
+        # AI: 评估结论落在 jobs.interested；缺号说明结果对不上采集记录，宁可整批失败也不写半截
+        if not items:
+            return
+        keys = [(item.platform, item.job_id) for item in items]
+        with self.database.session() as session:
+            rows = {
+                (row.platform, row.job_id): row
+                for row in session.scalars(
+                    select(JobModel).where(
+                        tuple_(JobModel.platform, JobModel.job_id).in_(keys)
+                    )
+                )
+            }
+            missing = set(keys) - rows.keys()
+            if missing:
+                detail = "、".join(
+                    f"{platform}/{job_id}" for platform, job_id in sorted(missing)
+                )
+                raise ValueError(f"岗位不存在，无法写入评估：{detail}")
+            for item in items:
+                rows[(item.platform, item.job_id)].interested = item.interested

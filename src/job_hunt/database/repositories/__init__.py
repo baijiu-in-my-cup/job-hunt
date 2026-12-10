@@ -1,7 +1,6 @@
 from functools import cached_property
 
 from job_hunt.database.repositories.conversations import ConversationRepository
-from job_hunt.database.repositories.evaluations import EvaluationRepository
 from job_hunt.database.repositories.jobs import JobRepository
 from job_hunt.database.repositories.traces import TraceRepository
 from job_hunt.database.sqlite_engine import Database
@@ -23,7 +22,3 @@ class Repositories:
     @cached_property
     def conversations(self) -> ConversationRepository:
         return ConversationRepository(self.database)
-
-    @cached_property
-    def evaluations(self) -> EvaluationRepository:
-        return EvaluationRepository(self.database)
