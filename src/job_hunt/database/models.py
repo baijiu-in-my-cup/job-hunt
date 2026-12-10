@@ -206,7 +206,7 @@ class ConversationModel(MappedBase):
         JSON,
         nullable=False,
         default=list,
-        comment="会话消息列表，每条含 sender/content/created_at；当前仅记录我方发出的招呼",
+        comment="会话消息列表，每条含 sender/content/created_at；含我方与 HR 的文本消息",
     )
     created_at: Mapped[str] = mapped_column(
         String(32), nullable=False, comment="会话首次建立时间，ISO 字符串"

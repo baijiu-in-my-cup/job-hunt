@@ -1,10 +1,9 @@
 import random
 import uuid
 from datetime import datetime
-from typing import Literal, Self, cast
+from typing import Literal, Self
 
 from pydantic import BaseModel, ConfigDict, Field, model_validator
-from sqlalchemy import Table
 
 from .database.models import JobModel
 
@@ -34,6 +33,9 @@ class TimeInterval(BaseModel):
 
 
 class JobPosting(BaseModel):
+    # AI: 允许直接从 ORM 行构造，字段与列同名，多余列忽略
+    model_config = ConfigDict(from_attributes=True)
+
     platform: str = Field(
         default="51job",
         description="职位来源平台，51job 或 boss；与 job_id 共同构成唯一键",
@@ -102,10 +104,8 @@ class JobPosting(BaseModel):
 
     @classmethod
     def from_model(cls, row: JobModel) -> Self:
-        # AI: 只取业务列；评估与动作字段不在 JobPosting 中，交由 Pydantic 忽略
-        columns = cast(Table, JobModel.__table__).columns
-        values = {column.name: getattr(row, column.name) for column in columns}
-        return cls.model_validate(values)
+        # AI: 按字段名从 ORM 行取属性；评估与动作字段不在 JobPosting 中，交由 Pydantic 忽略
+        return cls.model_validate(row)
 
 
 class Trace(BaseModel):
@@ -170,7 +170,7 @@ class DeliveryTarget(BaseModel):
 
 
 # AI: 只讲「AI 是否已发出」，与「谁先开口」正交；失败仍是 pending，靠 retry_count 与 error 表达
-ConversationStatus = Literal["pending", "sent"]
+DeliveryStatus = Literal["pending", "sent"]
 
 # AI: 只讲「谁先开口」，与 status 正交；AI 后续介入不改变发起方
 ConversationInitiator = Literal["ai", "human", "hr"]
@@ -182,11 +182,45 @@ class ChatMessage(BaseModel):
     created_at: datetime = Field(description="消息时间")
 
 
+class BossChatSnapshot(BaseModel):
+    # AI: 打开会话那一刻的样子；谁先开口、是否已发由首条消息与同款话术当场判定
+    job_id: str = Field(description="快照所属岗位的平台内唯一标识")
+    status: DeliveryStatus = Field(description="本次招呼是否已进入会话")
+    initiator: ConversationInitiator = Field(description="谁先开口")
+    messages: list[ChatMessage] = Field(
+        default_factory=list, description="会话消息，含本次发出的那条，按时间升序"
+    )
+    error: str | None = Field(default=None, description="失败原因，成功时为 null")
+
+    @classmethod
+    def from_history(
+        cls, job_id: str, *, messages: list[ChatMessage], greeting: str
+    ) -> Self:
+        # AI: 只看首条：HR 发的即 HR 开口；我方发的看内容是否就是这句话术
+        if not messages:
+            return cls(
+                job_id=job_id, status="pending", initiator="ai", messages=messages
+            )
+        first_message = messages[0]
+        if first_message.sender == "hr":
+            return cls(
+                job_id=job_id, status="pending", initiator="hr", messages=messages
+            )
+        if first_message.content.strip() == greeting:
+            return cls(job_id=job_id, status="sent", initiator="ai", messages=messages)
+        return cls(
+            job_id=job_id, status="pending", initiator="human", messages=messages
+        )
+
+
 class Conversation(BaseModel):
     # AI: 会话是独立实体，不随岗位删除；platform + job_id 既是业务身份也是主键
+    # AI: 允许直接从 ORM 行构造，字段与列同名，多余列忽略
+    model_config = ConfigDict(from_attributes=True)
+
     platform: str = Field(description="会话所属平台，51job 或 boss")
     job_id: str = Field(description="会话关联岗位的平台内唯一标识")
-    status: ConversationStatus = Field(
+    status: DeliveryStatus = Field(
         description="会话状态：pending AI 尚未发出话术 / sent AI 已发出"
     )
     initiator: ConversationInitiator = Field(
@@ -196,13 +230,15 @@ class Conversation(BaseModel):
         default=0, description="连续失败次数，成功清零；达到上限后不再自动入队"
     )
     pending_message: str = Field(
-        default="", description="已生成待发送的消息；发送成功后并入 messages 并清空"
+        default="",
+        description="已生成待发送的消息；发出后清空，内容随会话消息落库",
     )
     error: str | None = Field(
         default=None, description="最近一次尝试的失败原因，成功时为 null"
     )
     messages: list[ChatMessage] = Field(
-        default_factory=list, description="会话消息列表，当前仅记录我方发出的招呼"
+        default_factory=list,
+        description="会话消息列表，含我方与 HR 的文本消息，按时间升序",
     )
     created_at: datetime = Field(description="会话首次建立时间")
     updated_at: datetime = Field(description="会话最近一次变更时间")

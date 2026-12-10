@@ -5,11 +5,15 @@ from pydantic import BaseModel, Field, model_validator
 from rebrowser_playwright.async_api import Page
 from rebrowser_playwright.async_api import expect as pw_expect
 
-from job_hunt.schemas import DeliveryTarget, JobPosting, TimeInterval
+from job_hunt.schemas import (
+    BossChatSnapshot,
+    DeliveryTarget,
+    JobPosting,
+    TimeInterval,
+)
 
 from .collect import CollectOptions, CollectWorker
 from .delivery import ChatWorker
-from .raw_schemas import BossChatObservation
 
 
 class ChatOptions(BaseModel):
@@ -54,11 +58,11 @@ class BossPage:
         self,
         targets: list[DeliveryTarget],
         options: ChatOptions | None = None,
-    ) -> AsyncIterator[BossChatObservation]:
+    ) -> AsyncIterator[BossChatSnapshot]:
         options = options or ChatOptions()
         await self.expect_to_login()
         for index, target in enumerate(targets):
-            # AI: 平台层只产出观察结果，会话状态与发起方由 service 解释
+            # AI: 一次打招呼的结论由平台层当场算完，service 只负责落库
             yield await ChatWorker(page=self.page, target=target).run()
             if index < len(targets) - 1:
                 await asyncio.sleep(options.greeting_interval.sample())

@@ -1,5 +1,4 @@
 from datetime import datetime
-from typing import Literal
 
 from pydantic import AliasGenerator, BaseModel, ConfigDict, Field
 from pydantic.alias_generators import to_camel
@@ -149,20 +148,3 @@ class BossChatHistoryData(BossRawModel):
 
 class BossChatHistoryResponse(BossRawModel):
     zp_data: BossChatHistoryData = Field(description="聊天历史数据")
-
-
-class BossChatMessage(BaseModel):
-    # AI: 平台侧消息只报事实，方向与时间不做领域解释，会话语义由 service 承担
-    sender: Literal["me", "hr"] = Field(description="me 为本人发出，hr 为对方发来")
-    content: str = Field(description="消息正文")
-    sent_at: datetime = Field(description="消息时间")
-
-
-class BossChatObservation(BaseModel):
-    # AI: 一次打招呼尝试的平台侧结果，不含 status/initiator，由 service 组装成会话
-    job_id: str = Field(description="本次尝试的目标岗位，用于与投递目标对齐")
-    sent: bool = Field(default=False, description="本次是否点了发送并等到回显")
-    messages: list[BossChatMessage] = Field(
-        default_factory=list, description="当前会话消息，按时间升序"
-    )
-    error: str | None = Field(default=None, description="尝试失败原因，成功时为 null")

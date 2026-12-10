@@ -1,0 +1,148 @@
+import pathlib
+from collections.abc import Iterator
+from datetime import datetime
+
+import pytest
+
+from job_hunt.database.models import ConversationModel, JobModel
+from job_hunt.database.repositories.conversations import ConversationRepository
+from job_hunt.database.repositories.jobs import JobRepository
+from job_hunt.database.sqlite_engine import Database
+from job_hunt.schemas import BossChatSnapshot, ChatMessage
+
+GREETING = "您好，我对这个岗位很感兴趣"
+CREATED_AT = datetime(2026, 12, 10, 6, 0, 0)
+
+
+@pytest.fixture
+def database(tmp_path: pathlib.Path) -> Iterator[Database]:
+    with Database(f"sqlite:///{tmp_path / 'jobs.db'}") as opened:
+        yield opened
+
+
+def seed(database: Database, *, retry_count: int = 0) -> None:
+    # AI: 话术由 eval-apply 写入，此处直接造一条已排队待发的会话
+    with database.session() as session:
+        session.add(
+            ConversationModel(
+                platform="boss",
+                job_id="job-1",
+                status="pending",
+                initiator="ai",
+                retry_count=retry_count,
+                pending_message=GREETING,
+                error=None,
+                messages=[],
+                created_at=CREATED_AT.isoformat(),
+                updated_at=CREATED_AT.isoformat(),
+            )
+        )
+
+
+def load(database: Database) -> ConversationModel:
+    with database.session() as session:
+        row = session.get(ConversationModel, ("boss", "job-1"))
+    assert row is not None
+    return row
+
+
+def seed_job(database: Database) -> None:
+    with database.session() as session:
+        session.add(
+            JobModel(
+                platform="boss",
+                job_id="job-1",
+                title="Python 后端工程师",
+                company_name="某某科技",
+                job_url="https://www.zhipin.com/job_detail/job-1.html",
+                first_seen_at=CREATED_AT.isoformat(),
+                last_seen_at=CREATED_AT.isoformat(),
+            )
+        )
+
+
+def test_save_sent_clears_greeting_and_retry(database: Database) -> None:
+    seed(database, retry_count=2)
+    snapshot = BossChatSnapshot(
+        job_id="job-1",
+        status="sent",
+        initiator="ai",
+        messages=[
+            ChatMessage(sender="me", content=GREETING, created_at=CREATED_AT),
+        ],
+    )
+
+    ConversationRepository(database).save("boss", snapshot)
+
+    row = load(database)
+    assert (row.status, row.initiator) == ("sent", "ai")
+    assert row.retry_count == 0
+    assert row.pending_message == ""
+    assert [item["content"] for item in row.messages] == [GREETING]
+
+
+def test_save_failure_counts_retry_and_keeps_greeting(database: Database) -> None:
+    seed(database, retry_count=1)
+    snapshot = BossChatSnapshot(
+        job_id="job-1", status="pending", initiator="ai", error="发送按钮不可用"
+    )
+
+    ConversationRepository(database).save("boss", snapshot)
+
+    row = load(database)
+    assert (row.status, row.initiator) == ("pending", "ai")
+    assert row.retry_count == 2
+    assert row.pending_message == GREETING
+    assert row.error == "发送按钮不可用"
+
+
+def test_save_hr_first_clears_greeting_without_retry(database: Database) -> None:
+    seed(database)
+    snapshot = BossChatSnapshot(job_id="job-1", status="pending", initiator="hr")
+
+    ConversationRepository(database).save("boss", snapshot)
+
+    row = load(database)
+    assert (row.status, row.initiator) == ("pending", "hr")
+    assert row.retry_count == 0
+    assert row.pending_message == ""
+
+
+def test_save_inserts_when_conversation_missing(database: Database) -> None:
+    snapshot = BossChatSnapshot(job_id="job-1", status="pending", initiator="ai")
+
+    ConversationRepository(database).save("boss", snapshot)
+
+    row = load(database)
+    assert (row.status, row.initiator) == ("pending", "ai")
+    assert row.created_at == row.updated_at
+
+
+def test_pending_returns_queued_conversation(database: Database) -> None:
+    seed(database)
+
+    conversations = ConversationRepository(database).pending(10, "boss")
+
+    assert [item.job_id for item in conversations] == ["job-1"]
+    assert conversations[0].pending_message == GREETING
+
+
+def test_pending_excludes_hr_initiated(database: Database) -> None:
+    seed(database)
+    with database.session() as session:
+        row = session.get(ConversationModel, ("boss", "job-1"))
+        assert row is not None
+        row.initiator = "hr"
+
+    assert ConversationRepository(database).pending(10, "boss") == []
+
+
+def test_get_jobs_returns_only_existing(database: Database) -> None:
+    seed_job(database)
+
+    jobs = JobRepository(database).get_jobs(
+        platform="boss", job_ids=["job-1", "job-missing"]
+    )
+
+    assert [job.job_id for job in jobs] == ["job-1"]
+    assert jobs[0].company_name == "某某科技"

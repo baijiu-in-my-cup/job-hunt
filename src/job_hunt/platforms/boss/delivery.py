@@ -4,18 +4,13 @@ from loguru import logger
 from rebrowser_playwright.async_api import Locator, Page, Response
 from rebrowser_playwright.async_api import expect as pw_expect
 
-from job_hunt.schemas import DeliveryTarget
+from job_hunt.schemas import BossChatSnapshot, ChatMessage, DeliveryTarget
 
-from .raw_schemas import (
-    BossChatHistoryResponse,
-    BossChatMessage,
-    BossChatObservation,
-    BossChatTextMessage,
-)
+from .raw_schemas import BossChatHistoryResponse, BossChatTextMessage
 
 
 class ActionFailure(Exception):
-    # AI: 失败由异常承载，run 统一收成 observation.error；成功路径不靠异常返回
+    # AI: 失败由异常承载，run 统一收成 BossChatSnapshot.error；成功路径不靠异常返回
     pass
 
 
@@ -48,10 +43,10 @@ class ChatWorker:
         return "historyMsg" in response.url and response.ok
 
     @staticmethod
-    def _parse_messages(payload: object) -> list[BossChatMessage]:
+    def _parse_messages(payload: object) -> list[ChatMessage]:
         # AI: 响应结构交给 Pydantic 严格校验，结构异常显式抛出，不静默返回空
         history = BossChatHistoryResponse.model_validate(payload)
-        messages: list[BossChatMessage] = []
+        messages: list[ChatMessage] = []
         for item in history.zp_data.messages:
             # AI: 只取文本消息；type=3/4 是职位卡片与系统推广，不是对话内容
             if item.get("type") != 1:
@@ -60,17 +55,17 @@ class ChatWorker:
             if not text.body.content.strip():
                 continue
             messages.append(
-                BossChatMessage(
+                ChatMessage(
                     sender="hr" if text.received else "me",
                     content=text.body.content,
-                    sent_at=datetime.fromtimestamp(text.time / 1000),
+                    created_at=datetime.fromtimestamp(text.time / 1000),
                 )
             )
         return messages
 
     async def _click_continue(
         self, continue_locator: Locator
-    ) -> tuple[str, list[BossChatMessage]]:
+    ) -> tuple[str, list[ChatMessage]]:
         # AI: 点击即发起 getBossData 与 historyMsg，用 expect_response 包住触发动作
         async with (
             self.page.expect_response(self._is_boss_data) as boss_info,
@@ -83,8 +78,8 @@ class ChatWorker:
         messages = self._parse_messages(await (await history_info.value).json())
         return actual, messages
 
-    async def run(self) -> BossChatObservation:
-        # AI: 平台层只报观察结果；失败也只是一次观察，status 由 service 解释
+    async def run(self) -> BossChatSnapshot:
+        # AI: 失败也产一份完整结论，error 非空；调用方不必区分异常与正常返回
         try:
             return await self._run()
         except Exception as exc:
@@ -92,12 +87,14 @@ class ChatWorker:
             if not isinstance(exc, ActionFailure):
                 logger.exception("单个岗位打招呼出现异常")
             # AI: 失败原因保证非空，None 才表示无失败；空描述用异常类名兜底
-            return BossChatObservation(
+            return BossChatSnapshot(
                 job_id=self.target.job_id,
+                status="pending",
+                initiator="ai",
                 error=(str(exc).strip() or type(exc).__name__)[:300],
             )
 
-    async def _run(self) -> BossChatObservation:
+    async def _run(self) -> BossChatSnapshot:
         message = self.target.pending_message.strip()
         if not message:
             raise ActionFailure("缺少待发话术，请先运行 eval-apply")
@@ -118,8 +115,8 @@ class ChatWorker:
 
     async def _greet_from_modal(
         self, message: str, start_locator: Locator
-    ) -> BossChatObservation:
-        # AI: 首次弹描述框不跳转，不发 historyMsg；发出的话术作为唯一一条消息
+    ) -> BossChatSnapshot:
+        # AI: 首次弹描述框不跳转，不发 historyMsg，拿不到既有会话
         await start_locator.click()
         modal_input_locator = self.page.get_by_placeholder("请简短描述您的问题")
         # AI: 带超时的断言替代瞬时 is_visible，等待弹框渲染完成
@@ -131,26 +128,29 @@ class ChatWorker:
             echo_locator=self.page.locator(".message-list"),
             message=message,
         )
-        return BossChatObservation(
+        return BossChatSnapshot(
             job_id=self.target.job_id,
-            sent=True,
+            status="sent",
+            initiator="ai",
             messages=[
-                BossChatMessage(sender="me", content=message, sent_at=datetime.now())
+                ChatMessage(sender="me", content=message, created_at=datetime.now())
             ],
         )
 
     async def _greet_from_thread(
         self, message: str, continue_locator: Locator
-    ) -> BossChatObservation:
+    ) -> BossChatSnapshot:
         actual, messages = await self._click_continue(continue_locator)
         # AI: 先按 job_id 精确校验，同名公司/职位也能区分
         if actual != self.target.job_id:
             raise ActionFailure(
                 f"聊天页岗位与目标不符：期望 {self.target.job_id}，实际 {actual}"
             )
-        # AI: 会话非空就不发，避免重复插话；该判断依赖页面现场，暂留平台层
+        # AI: 会话非空就不发；从历史生成快照时顺手判完发起方与是否已发
         if messages:
-            return BossChatObservation(job_id=self.target.job_id, messages=messages)
+            return BossChatSnapshot.from_history(
+                job_id=self.target.job_id, messages=messages, greeting=message
+            )
         # AI: #chat-input 是 contenteditable div，ARIA 无精确 name，用 id 唯一定位
         chat_input_locator = self.page.locator("#chat-input")
         # AI: .chat-conversation 是当前会话消息区，比 .chat-container 更贴近对话内容
@@ -161,9 +161,11 @@ class ChatWorker:
             echo_locator=conversation_locator,
             message=message,
         )
-        messages.append(
-            BossChatMessage(sender="me", content=message, sent_at=datetime.now())
-        )
-        return BossChatObservation(
-            job_id=self.target.job_id, sent=True, messages=messages
+        return BossChatSnapshot(
+            job_id=self.target.job_id,
+            status="sent",
+            initiator="ai",
+            messages=[
+                ChatMessage(sender="me", content=message, created_at=datetime.now())
+            ],
         )
