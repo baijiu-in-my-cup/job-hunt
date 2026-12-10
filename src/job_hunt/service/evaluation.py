@@ -6,6 +6,7 @@ from typing import cast
 from pydantic import BaseModel, Field
 
 from job_hunt.database.repositories import Repositories
+from job_hunt.database.sqlite_engine import Database
 from job_hunt.schemas import (
     EvaluationItem,
     JobPosting,
@@ -103,15 +104,16 @@ class EvaluationSummary(BaseModel):
 
 
 class EvaluationService:
-    def __init__(self, repositories: Repositories) -> None:
-        self.repositories = repositories
+    def __init__(self, database: Database) -> None:
+        self.database = database
 
     def contextualize(
         self, limit: int, platform: str, resume_dir: pathlib.Path
     ) -> Trace:
         # AI: 只有这个动作读文件，故简历目录就地传参，不让 service 实例长期持有
         started_at = datetime.now()
-        job_list = self.repositories.jobs.pending_jobs(limit, platform)
+        with self.database.session() as db_session:
+            job_list = Repositories(db_session).jobs.pending_jobs(limit, platform)
         payload = LLMContext(resume_dir=resume_dir, jobs=job_list).to_dict()
         return Trace(
             domain="eval.context",
@@ -124,19 +126,22 @@ class EvaluationService:
         started_at = datetime.now()
         # AI: 同批重复岗位以最后一条为准；去重只为防主键冲突，写入顺序本身已是后者覆盖前者
         selected = list({(item.platform, item.job_id): item for item in items}.values())
-        self.repositories.jobs.apply_evaluations(selected)
-        created, discarded = self.repositories.conversations.sync_evaluations(
-            selected, started_at
-        )
-        trace = Trace(
-            domain="eval.apply",
-            started_at=started_at,
-            ended_at=datetime.now(),
-            data=EvaluationSummary(
-                evaluated_count=len(selected),
-                created_count=created,
-                discarded_count=discarded,
-            ).model_dump(),
-        )
-        self.repositories.traces.save(trace)
+        # AI: 写结论、增删会话、留痕必须一起生效，中间失败会让岗位停在「已评估未入队」
+        with self.database.session() as db_session:
+            repositories = Repositories(db_session)
+            repositories.jobs.apply_evaluations(selected)
+            created, discarded = repositories.conversations.sync_evaluations(
+                selected, started_at
+            )
+            trace = Trace(
+                domain="eval.apply",
+                started_at=started_at,
+                ended_at=datetime.now(),
+                data=EvaluationSummary(
+                    evaluated_count=len(selected),
+                    created_count=created,
+                    discarded_count=discarded,
+                ).model_dump(),
+            )
+            repositories.traces.save(trace)
         return trace

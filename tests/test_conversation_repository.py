@@ -5,8 +5,7 @@ from datetime import datetime
 import pytest
 
 from job_hunt.database.models import ConversationModel, JobModel
-from job_hunt.database.repositories.conversations import ConversationRepository
-from job_hunt.database.repositories.jobs import JobRepository
+from job_hunt.database.repositories import Repositories
 from job_hunt.database.sqlite_engine import Database
 from job_hunt.schemas import BossChatSnapshot, ChatMessage
 
@@ -72,7 +71,9 @@ def test_save_sent_clears_greeting_and_retry(database: Database) -> None:
         ],
     )
 
-    ConversationRepository(database).save("boss", snapshot)
+    with database.session() as db_session:
+        repositories = Repositories(db_session)
+        repositories.conversations.save("boss", snapshot)
 
     row = load(database)
     assert (row.status, row.initiator) == ("sent", "ai")
@@ -87,7 +88,9 @@ def test_save_failure_counts_retry_and_keeps_greeting(database: Database) -> Non
         job_id="job-1", status="pending", initiator="ai", error="发送按钮不可用"
     )
 
-    ConversationRepository(database).save("boss", snapshot)
+    with database.session() as db_session:
+        repositories = Repositories(db_session)
+        repositories.conversations.save("boss", snapshot)
 
     row = load(database)
     assert (row.status, row.initiator) == ("pending", "ai")
@@ -100,7 +103,9 @@ def test_save_hr_first_clears_greeting_without_retry(database: Database) -> None
     seed(database)
     snapshot = BossChatSnapshot(job_id="job-1", status="pending", initiator="hr")
 
-    ConversationRepository(database).save("boss", snapshot)
+    with database.session() as db_session:
+        repositories = Repositories(db_session)
+        repositories.conversations.save("boss", snapshot)
 
     row = load(database)
     assert (row.status, row.initiator) == ("pending", "hr")
@@ -111,7 +116,9 @@ def test_save_hr_first_clears_greeting_without_retry(database: Database) -> None
 def test_save_inserts_when_conversation_missing(database: Database) -> None:
     snapshot = BossChatSnapshot(job_id="job-1", status="pending", initiator="ai")
 
-    ConversationRepository(database).save("boss", snapshot)
+    with database.session() as db_session:
+        repositories = Repositories(db_session)
+        repositories.conversations.save("boss", snapshot)
 
     row = load(database)
     assert (row.status, row.initiator) == ("pending", "ai")
@@ -121,7 +128,9 @@ def test_save_inserts_when_conversation_missing(database: Database) -> None:
 def test_pending_returns_queued_conversation(database: Database) -> None:
     seed(database)
 
-    conversations = ConversationRepository(database).pending(10, "boss")
+    with database.session() as db_session:
+        repositories = Repositories(db_session)
+        conversations = repositories.conversations.pending(10, "boss")
 
     assert [item.job_id for item in conversations] == ["job-1"]
     assert conversations[0].pending_message == GREETING
@@ -134,15 +143,19 @@ def test_pending_excludes_hr_initiated(database: Database) -> None:
         assert row is not None
         row.initiator = "hr"
 
-    assert ConversationRepository(database).pending(10, "boss") == []
+    with database.session() as db_session:
+        repositories = Repositories(db_session)
+        assert repositories.conversations.pending(10, "boss") == []
 
 
 def test_get_jobs_returns_only_existing(database: Database) -> None:
     seed_job(database)
 
-    jobs = JobRepository(database).get_jobs(
-        platform="boss", job_ids=["job-1", "job-missing"]
-    )
+    with database.session() as db_session:
+        repositories = Repositories(db_session)
+        jobs = repositories.jobs.get_jobs(
+            platform="boss", job_ids=["job-1", "job-missing"]
+        )
 
     assert [job.job_id for job in jobs] == ["job-1"]
     assert jobs[0].company_name == "某某科技"

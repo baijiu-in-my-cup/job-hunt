@@ -5,8 +5,7 @@ from datetime import datetime
 import pytest
 
 from job_hunt.database.models import ConversationModel, JobModel
-from job_hunt.database.repositories.conversations import ConversationRepository
-from job_hunt.database.repositories.jobs import JobRepository
+from job_hunt.database.repositories import Repositories
 from job_hunt.database.sqlite_engine import Database
 from job_hunt.schemas import EvaluationItem
 
@@ -71,17 +70,19 @@ def test_apply_evaluations_writes_both_verdicts(database: Database) -> None:
     seed_job(database, "job-1")
     seed_job(database, "job-2")
 
-    JobRepository(database).apply_evaluations(
-        [
-            EvaluationItem(
-                platform="boss",
-                job_id="job-1",
-                interested=True,
-                greeting_message=GREETING,
-            ),
-            EvaluationItem(platform="boss", job_id="job-2", interested=False),
-        ]
-    )
+    with database.session() as db_session:
+        repositories = Repositories(db_session)
+        repositories.jobs.apply_evaluations(
+            [
+                EvaluationItem(
+                    platform="boss",
+                    job_id="job-1",
+                    interested=True,
+                    greeting_message=GREETING,
+                ),
+                EvaluationItem(platform="boss", job_id="job-2", interested=False),
+            ]
+        )
 
     assert interested_of(database, "job-1") is True
     assert interested_of(database, "job-2") is False
@@ -90,8 +91,11 @@ def test_apply_evaluations_writes_both_verdicts(database: Database) -> None:
 def test_apply_evaluations_rejects_missing_job(database: Database) -> None:
     seed_job(database)
 
-    with pytest.raises(ValueError, match="岗位不存在"):
-        JobRepository(database).apply_evaluations(
+    with (
+        pytest.raises(ValueError, match="岗位不存在"),
+        database.session() as db_session,
+    ):
+        Repositories(db_session).jobs.apply_evaluations(
             [
                 EvaluationItem(
                     platform="boss",
@@ -113,17 +117,19 @@ def test_apply_evaluations_rejects_missing_job(database: Database) -> None:
 
 
 def test_sync_evaluations_creates_pending_conversation(database: Database) -> None:
-    created, discarded = ConversationRepository(database).sync_evaluations(
-        [
-            EvaluationItem(
-                platform="boss",
-                job_id="job-1",
-                interested=True,
-                greeting_message=GREETING,
-            )
-        ],
-        CREATED_AT,
-    )
+    with database.session() as db_session:
+        repositories = Repositories(db_session)
+        created, discarded = repositories.conversations.sync_evaluations(
+            [
+                EvaluationItem(
+                    platform="boss",
+                    job_id="job-1",
+                    interested=True,
+                    greeting_message=GREETING,
+                )
+            ],
+            CREATED_AT,
+        )
 
     row = conversation_of(database)
     assert (created, discarded) == (1, 0)
@@ -135,10 +141,12 @@ def test_sync_evaluations_creates_pending_conversation(database: Database) -> No
 def test_sync_evaluations_discards_unsent_conversation(database: Database) -> None:
     seed_conversation(database)
 
-    created, discarded = ConversationRepository(database).sync_evaluations(
-        [EvaluationItem(platform="boss", job_id="job-1", interested=False)],
-        CREATED_AT,
-    )
+    with database.session() as db_session:
+        repositories = Repositories(db_session)
+        created, discarded = repositories.conversations.sync_evaluations(
+            [EvaluationItem(platform="boss", job_id="job-1", interested=False)],
+            CREATED_AT,
+        )
 
     assert (created, discarded) == (0, 1)
     assert conversation_of(database) is None
@@ -147,10 +155,12 @@ def test_sync_evaluations_discards_unsent_conversation(database: Database) -> No
 def test_sync_evaluations_keeps_sent_conversation(database: Database) -> None:
     seed_conversation(database, status="sent")
 
-    created, discarded = ConversationRepository(database).sync_evaluations(
-        [EvaluationItem(platform="boss", job_id="job-1", interested=False)],
-        CREATED_AT,
-    )
+    with database.session() as db_session:
+        repositories = Repositories(db_session)
+        created, discarded = repositories.conversations.sync_evaluations(
+            [EvaluationItem(platform="boss", job_id="job-1", interested=False)],
+            CREATED_AT,
+        )
 
     row = conversation_of(database)
     assert (created, discarded) == (0, 0)

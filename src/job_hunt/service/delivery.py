@@ -5,13 +5,14 @@ from rebrowser_playwright.async_api import Page
 
 from job_hunt.browser_manager import BrowserManager
 from job_hunt.database.repositories import Repositories
+from job_hunt.database.sqlite_engine import Database
 from job_hunt.platforms.boss import BossPage, ChatOptions
 from job_hunt.schemas import DeliveryTarget, Trace
 
 
 class BossDeliveryService:
-    def __init__(self, repositories: Repositories) -> None:
-        self.repositories = repositories
+    def __init__(self, database: Database) -> None:
+        self.database = database
 
     async def run(
         self,
@@ -21,7 +22,8 @@ class BossDeliveryService:
         options: ChatOptions,
     ) -> Trace:
         trace = Trace(domain="boss.deliver", started_at=datetime.now())
-        self.repositories.traces.save(trace)
+        with self.database.session() as db_session:
+            Repositories(db_session).traces.save(trace)
 
         try:
             async with (
@@ -38,23 +40,27 @@ class BossDeliveryService:
                 trace.data.update(await self._run(page, limit, options))
         except BaseException as exc:
             trace.end(exc)
-            self.repositories.traces.save(trace)
+            with self.database.session() as db_session:
+                Repositories(db_session).traces.save(trace)
             raise
 
         trace.end()
-        self.repositories.traces.save(trace)
+        with self.database.session() as db_session:
+            Repositories(db_session).traces.save(trace)
         return trace
 
     async def _run(
         self, page: Page, limit: int, options: ChatOptions
     ) -> dict[str, object]:
-        conversations = self.repositories.conversations.pending(limit, "boss")
-        jobs = {
-            job.job_id: job
-            for job in self.repositories.jobs.get_jobs(
-                platform="boss", job_ids=[item.job_id for item in conversations]
-            )
-        }
+        with self.database.session() as db_session:
+            repositories = Repositories(db_session)
+            conversations = repositories.conversations.pending(limit, "boss")
+            jobs = {
+                job.job_id: job
+                for job in repositories.jobs.get_jobs(
+                    platform="boss", job_ids=[item.job_id for item in conversations]
+                )
+            }
         # AI: 队列由会话决定，岗位只补打开页面需要的 url / 标题 / 公司名
         targets = [
             DeliveryTarget(
@@ -71,7 +77,9 @@ class BossDeliveryService:
         statuses: list[str] = []
         failures: list[dict[str, str]] = []
         async for snapshot in BossPage(page).chat(targets, options):
-            self.repositories.conversations.save("boss", snapshot)
+            # AI: 每个岗位单独提交，页面上已完成的那条不会因后续失败回滚
+            with self.database.session() as db_session:
+                Repositories(db_session).conversations.save("boss", snapshot)
             statuses.append(snapshot.status)
             # AI: 单岗位失败原因只留最后一次在会话上，历史靠 trace 留存
             if snapshot.error is not None:

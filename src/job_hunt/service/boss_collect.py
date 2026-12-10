@@ -5,14 +5,15 @@ from rebrowser_playwright.async_api import Page
 
 from job_hunt.browser_manager import BrowserManager
 from job_hunt.database.repositories import Repositories
+from job_hunt.database.sqlite_engine import Database
 from job_hunt.platforms.boss import BossPage
 from job_hunt.platforms.boss.collect import CollectOptions
 from job_hunt.schemas import Trace
 
 
 class BossCollectService:
-    def __init__(self, repositories: Repositories) -> None:
-        self.repositories = repositories
+    def __init__(self, database: Database) -> None:
+        self.database = database
 
     async def run(
         self,
@@ -25,7 +26,8 @@ class BossCollectService:
             started_at=datetime.now(),
             data={"options": options.model_dump()},
         )
-        self.repositories.traces.save(trace)
+        with self.database.session() as db_session:
+            Repositories(db_session).traces.save(trace)
 
         try:
             async with (
@@ -42,18 +44,22 @@ class BossCollectService:
                 trace.data.update(await self._run(page, options))
         except BaseException as exc:
             trace.end(exc)
-            self.repositories.traces.save(trace)
+            with self.database.session() as db_session:
+                Repositories(db_session).traces.save(trace)
             raise
 
         trace.end()
-        self.repositories.traces.save(trace)
+        with self.database.session() as db_session:
+            Repositories(db_session).traces.save(trace)
         return trace
 
     async def _run(self, page: Page, options: CollectOptions) -> dict[str, int]:
-        results = [
-            self.repositories.jobs.upsert(job)
-            async for job in BossPage(page).collect(options)
-        ]
+        results: list[str] = []
+        # AI: 一页岗位共用一个事务，中途失败整页不落库，重跑不会留下半页数据
+        with self.database.session() as db_session:
+            repositories = Repositories(db_session)
+            async for job in BossPage(page).collect(options):
+                results.append(repositories.jobs.upsert(job))
         return {
             "collected_count": len(results),
             "new_count": results.count("new"),
