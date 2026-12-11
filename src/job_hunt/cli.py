@@ -12,9 +12,9 @@ from pydantic import TypeAdapter
 from pydantic import ValidationError as PydanticValidationError
 
 from job_hunt.browser_manager import BrowserManager
-from job_hunt.config import JobHuntConfig, render_example_toml
+from job_hunt.config import JobHuntConfig
 from job_hunt.rebrowser_detector import DetectorError
-from job_hunt.schemas import EvaluationItem
+from job_hunt.schemas import EvaluationItem, PlatformEnum
 from job_hunt.service import JobHuntService
 
 
@@ -65,9 +65,8 @@ class ServiceCommand(Command):
 
 
 class CollectCommand(ServiceCommand):
-    name = "collect"
-    help = "采集岗位"
-    section = "collect"
+    # AI: 页码参数两个平台同义，声明放基类；run 与各平台的 service/options 由子类绑定
+    section: ClassVar[str]
 
     @classmethod
     def add_arguments(cls, parser: argparse.ArgumentParser) -> None:
@@ -88,12 +87,35 @@ class CollectCommand(ServiceCommand):
             help="结束页码（含），覆盖配置",
         )
 
+
+class CollectBossCommand(CollectCommand):
+    name = "collect-boss"
+    help = "采集 BOSS 岗位"
+    section = "collect.boss"
+
     async def run(self) -> None:
         with self.service() as service:
             event = await service.collect.run(
-                storage_state=self.config.storage_state,
+                platform=PlatformEnum.BOSS,
+                storage_state=self.config.storage_states[PlatformEnum.BOSS],
                 cdp_endpoint_url=self.config.cdp_endpoint_url,
-                options=self.config.collect,
+                options=self.config.collect.boss,
+            )
+        print(event)
+
+
+class CollectJob51Command(CollectCommand):
+    name = "collect-job51"
+    help = "采集 51job 岗位"
+    section = "collect.job51"
+
+    async def run(self) -> None:
+        with self.service() as service:
+            event = await service.collect.run(
+                platform=PlatformEnum.JOB51,
+                storage_state=self.config.storage_states[PlatformEnum.JOB51],
+                cdp_endpoint_url=self.config.cdp_endpoint_url,
+                options=self.config.collect.job51,
             )
         print(event)
 
@@ -117,7 +139,7 @@ class DeliverCommand(ServiceCommand):
     async def run(self) -> None:
         with self.service() as service:
             event = await service.delivery.run(
-                storage_state=self.config.storage_state,
+                storage_state=self.config.storage_states[PlatformEnum.BOSS],
                 cdp_endpoint_url=self.config.cdp_endpoint_url,
                 limit=self.config.deliver.limit,
                 options=self.config.deliver,
@@ -126,20 +148,32 @@ class DeliverCommand(ServiceCommand):
 
 
 class StorageStateSaveCommand(Command):
-    name = "storage-state-save"
-    help = "从已登录的 Chrome 导出登录态"
+    # AI: 只导出登录态不碰数据库，故不继承 ServiceCommand；目标是哪个平台由子类定
+    platform: ClassVar[PlatformEnum]
 
     async def run(self) -> None:
-        # AI: 只导出登录态不碰数据库，故不继承 ServiceCommand；写到 config.storage_state
+        path = self.config.storage_states[self.platform]
         async with BrowserManager(
             cdp_endpoint_url=self.config.cdp_endpoint_url
         ) as manager:
-            await manager.save_storage_state(path=self.config.storage_state)
-        print(self.config.storage_state)
+            await manager.save_storage_state(path=path)
+        print(path)
+
+
+class StorageStateSaveBossCommand(StorageStateSaveCommand):
+    name = "storage-state-save-boss"
+    help = "从已登录的 Chrome 导出 BOSS 登录态"
+    platform = PlatformEnum.BOSS
+
+
+class StorageStateSaveJob51Command(StorageStateSaveCommand):
+    name = "storage-state-save-job51"
+    help = "从已登录的 Chrome 导出 51job 登录态"
+    platform = PlatformEnum.JOB51
 
 
 class EvalCommand(ServiceCommand):
-    # AI: 三个 eval 动作参数集完全相同，差异只在各自的 run，所以参数声明放在这一层
+    # AI: 三个 eval 动作共用 --limit，差异只在各自的 run，故参数声明放在这一层
     section = "eval"
 
     @classmethod
@@ -152,24 +186,30 @@ class EvalCommand(ServiceCommand):
             metavar="N",
             help="一次评估的岗位数上限，覆盖配置",
         )
-        parser.add_argument(
-            "--platform",
-            dest="platform",
-            default=argparse.SUPPRESS,
-            metavar="PLATFORM",
-            help="限定平台，留空表示全部平台",
-        )
 
 
 class EvalContextCommand(EvalCommand):
     name = "eval-context"
     help = "组装评估上下文"
 
+    @classmethod
+    def add_arguments(cls, parser: argparse.ArgumentParser) -> None:
+        super().add_arguments(parser)
+        # AI: platform 是运行时参数而非配置，agent 每次必须显式指明取哪个平台的岗位
+        parser.add_argument(
+            "--platform",
+            type=PlatformEnum,
+            dest="platform",
+            required=True,
+            metavar="PLATFORM",
+            help="本次评估的平台，取值 boss 或 job51",
+        )
+
     async def run(self) -> None:
         with self.service() as service:
             event = service.eval.contextualize(
                 limit=self.config.eval.limit,
-                platform=self.config.eval.platform,
+                platform=self.args.platform,
                 resume_dir=self.config.eval.resume_dir,
             )
         print(event)
@@ -206,14 +246,6 @@ class ConfigShowCommand(Command):
         print(self.config.model_dump_json(indent=2))
 
 
-class ConfigExampleCommand(Command):
-    name = "config-example"
-    help = "打印示例配置（由模型字段生成）"
-
-    async def run(self) -> None:
-        print(render_example_toml())
-
-
 def build_parser() -> argparse.ArgumentParser:
     # AI: CDP 端点由使用者启动浏览器时决定，必须留出口；其余路径一律只走配置
     common = argparse.ArgumentParser(add_help=False)
@@ -225,17 +257,18 @@ def build_parser() -> argparse.ArgumentParser:
         help="Chrome 调试端点，覆盖配置；浏览器需由外部启动并开启该端口",
     )
 
-    parser = argparse.ArgumentParser(description="BOSS 岗位采集、评估与投递")
+    parser = argparse.ArgumentParser(description="岗位采集、评估与投递")
     # AI: 不给默认子命令，无参数运行只打印帮助；避免误触真实采集或投递
     subparsers = parser.add_subparsers(dest="command", required=True, metavar="命令")
     for command in (
-        CollectCommand,
+        CollectBossCommand,
+        CollectJob51Command,
         DeliverCommand,
-        StorageStateSaveCommand,
+        StorageStateSaveBossCommand,
+        StorageStateSaveJob51Command,
         EvalContextCommand,
         EvalApplyCommand,
         ConfigShowCommand,
-        ConfigExampleCommand,
     ):
         command.register(subparsers, parents=[common])
 

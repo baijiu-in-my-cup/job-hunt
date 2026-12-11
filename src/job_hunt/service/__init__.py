@@ -6,7 +6,7 @@ from typing import Self
 from sqlalchemy import URL
 
 from job_hunt.database import Database
-from job_hunt.service.boss_collect import BossCollectService
+from job_hunt.service.collect import CollectService
 from job_hunt.service.delivery import BossDeliveryService
 from job_hunt.service.evaluation import EvaluationService
 
@@ -35,8 +35,8 @@ class JobHuntService:
         return EvaluationService(self._database)
 
     @cached_property
-    def collect(self) -> BossCollectService:
-        return BossCollectService(self._database)
+    def collect(self) -> CollectService:
+        return CollectService(self._database)
 
     @cached_property
     def delivery(self) -> BossDeliveryService:

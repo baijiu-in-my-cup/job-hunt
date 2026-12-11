@@ -109,7 +109,7 @@ class EvaluationService:
         self.database = database
 
     def contextualize(
-        self, limit: int, platform: PlatformEnum | None, resume_dir: pathlib.Path
+        self, limit: int, platform: PlatformEnum, resume_dir: pathlib.Path
     ) -> Trace:
         # AI: 只有这个动作读文件，故简历目录就地传参，不让 service 实例长期持有
         started_at = datetime.now()

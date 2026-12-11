@@ -4,19 +4,18 @@ from typing import Literal
 from urllib.parse import urlparse
 
 from loguru import logger
-from pydantic import BaseModel, ConfigDict, Field, model_validator
+from pydantic import Field, model_validator
 from rebrowser_playwright.async_api import Page, Response
 from rebrowser_playwright.async_api import expect as pw_expect
 
+from job_hunt.platforms import CollectOptions
 from job_hunt.schemas import JobPosting, TimeInterval
 
 from .raw_schemas import BossJobListResponse
 
 
 # AI: 值域用 Literal 定死，非法值在构造时就被拦；codes 是站点参数编码，与值域解耦成纯查表
-class CollectOptions(BaseModel):
-    model_config = ConfigDict(extra="forbid")
-
+class CollectBossOptions(CollectOptions):
     city: Literal[
         "北京",
         "上海",
@@ -146,41 +145,16 @@ class CollectOptions(BaseModel):
             }
         },
     )
-    page_start: int = Field(
-        default=1,
-        ge=1,
-        le=100,
-        description="起始页码（含）；BOSS 靠滚动加载，页码是采集上限而非站点分页",
-    )
-    page_end: int = Field(
-        default=1,
-        ge=1,
-        le=100,
-        description="结束页码（含），必须大于等于 page_start",
-    )
-    response_timeout_seconds: float = Field(
-        default=10.0,
-        gt=0.0,
-        description="等待列表接口响应的秒数，超时视为该页采集失败",
-    )
-    next_page_interval: TimeInterval = Field(
-        default_factory=lambda: TimeInterval(min_seconds=25.0, max_seconds=45.0),
-        description="进入下一页前的随机等待区间（秒），涵盖首屏导航与后续滚动加载；BOSS 风控严格，不建议最小值低于 25",
-    )
     card_click_interval: TimeInterval = Field(
         default_factory=lambda: TimeInterval(min_seconds=2.0, max_seconds=5.0),
         description="点击岗位卡片前的随机等待区间（秒），避免机械连续点击",
     )
 
     @model_validator(mode="after")
-    def validate_ranges(self) -> CollectOptions:
-        # AI: min<=max 由 TimeInterval 保证，这里只管按用途的上限；筛选项值域由 Literal 在构造时拦
-        if self.next_page_interval.max_seconds > 60:
-            raise ValueError("next_page_interval 的最大值不能超过 60 秒")
+    def validate_card_interval(self) -> CollectBossOptions:
+        # AI: 方法名不能与基类相同，否则覆盖掉公共校验；筛选项值域由 Literal 在构造时拦
         if self.card_click_interval.max_seconds > 30:
             raise ValueError("card_click_interval 的最大值不能超过 30 秒")
-        if self.page_end < self.page_start:
-            raise ValueError("page_end 不能小于 page_start")
         return self
 
     def _code(self, field_name: str, value: str) -> str:
@@ -231,10 +205,10 @@ class CollectWorker:
     def __init__(
         self,
         page: Page,
-        options: CollectOptions | None = None,
+        options: CollectBossOptions | None = None,
     ) -> None:
         self.page = page
-        self.options: CollectOptions = options or CollectOptions()
+        self.options: CollectBossOptions = options or CollectBossOptions()
         self.target_endpoint_set = {
             "/wapi/zpgeek/search/joblist.json",
             "/wapi/zpgeek/pc/recommend/job/list.json",
@@ -362,5 +336,5 @@ class CollectWorker:
             if line.strip()
         ]
         job.hr_active_status = boss_lines[1] if len(boss_lines) >= 2 else ""
-        if not job.description.strip():
+        if not job.description or not job.description.strip():
             raise ValueError(f"BOSS 详情缺少职位描述：{job.job_id}")

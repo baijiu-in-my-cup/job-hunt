@@ -1,5 +1,4 @@
 import argparse
-import json
 import os
 import pathlib
 import tomllib
@@ -11,7 +10,8 @@ from pydantic import BaseModel, BeforeValidator, ConfigDict, Field
 from pydantic.fields import FieldInfo
 
 from job_hunt.platforms.boss import ChatOptions
-from job_hunt.platforms.boss.collect import CollectOptions
+from job_hunt.platforms.boss.collect import CollectBossOptions
+from job_hunt.platforms.job51.collect import CollectJob51Options
 from job_hunt.schemas import PlatformEnum
 
 # AI: 工作区的默认位置，全包只有这一处定义
@@ -24,7 +24,7 @@ load_dotenv(WORKSPACE_HOME / ".env")
 WORKSPACE_DIR = pathlib.Path(
     os.environ.get("JOB_HUNT_WORKSPACE_DIR") or WORKSPACE_HOME
 ).resolve()
-CONFIG_TOML_PATH = WORKSPACE_DIR / "input/job_hunt-boss.toml"
+CONFIG_TOML_PATH = WORKSPACE_DIR / "input/job_hun.toml"
 
 
 type WorkspacePath = Annotated[
@@ -33,12 +33,24 @@ type WorkspacePath = Annotated[
 ]
 
 
-def _blank_as_none(value: object) -> object:
-    # AI: 配置里留空与不写同义，在入口归一成 None，字段内部只有「限定某平台 / 全部平台」两态
-    return None if isinstance(value, str) and not value.strip() else value
+def _default_storage_states() -> dict[PlatformEnum, WorkspacePath]:
+    return {
+        PlatformEnum.BOSS: WORKSPACE_DIR / "browser-storage-state/boss.json",
+        PlatformEnum.JOB51: WORKSPACE_DIR / "browser-storage-state/job51.json",
+    }
 
 
-type PlatformFilter = Annotated[PlatformEnum | None, BeforeValidator(_blank_as_none)]
+class CollectSections(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+
+    boss: CollectBossOptions = Field(
+        default_factory=CollectBossOptions,
+        description="BOSS 采集筛选与延迟参数",
+    )
+    job51: CollectJob51Options = Field(
+        default_factory=CollectJob51Options,
+        description="51job 采集筛选与延迟参数",
+    )
 
 
 class EvalOptions(BaseModel):
@@ -48,10 +60,6 @@ class EvalOptions(BaseModel):
         default=5,
         ge=1,
         description="一次评估的岗位数量上限，对应 eval-context",
-    )
-    platform: PlatformFilter = Field(
-        default=None,
-        description="限定评估的平台；不写、null 或空串都表示全部平台",
     )
     resume_dir: WorkspacePath = Field(
         default=WORKSPACE_DIR / "input/resume",
@@ -77,17 +85,17 @@ class JobHuntConfig(BaseModel):
         default=WORKSPACE_DIR / "output/job-data/jobs.db",
         description="SQLite 数据库路径，相对路径基于 WORKSPACE_DIR 解析",
     )
-    storage_state: WorkspacePath = Field(
-        default=WORKSPACE_DIR / "browser-storage-state/boss.json",
-        description="登录态（Playwright storage state）JSON 路径，相对路径基于 WORKSPACE_DIR 解析",
+    storage_states: dict[PlatformEnum, WorkspacePath] = Field(
+        default_factory=_default_storage_states,
+        description="各平台登录态（Playwright storage state）JSON 路径，相对路径基于 WORKSPACE_DIR 解析",
     )
     cdp_endpoint_url: str = Field(
         default="http://127.0.0.1:9222",
         description="Chrome 远程调试端点，采集、投递与导出共用；浏览器需由外部启动并开启该端口",
     )
-    collect: CollectOptions = Field(
-        default_factory=CollectOptions,
-        description="BOSS 采集筛选与延迟参数",
+    collect: CollectSections = Field(
+        default_factory=CollectSections,
+        description="按平台区分的采集筛选与延迟参数",
     )
     eval: EvalOptions = Field(
         default_factory=EvalOptions,
@@ -117,32 +125,15 @@ class JobHuntConfig(BaseModel):
 
     @classmethod
     def section_fields(cls, name: str) -> Mapping[str, FieldInfo]:
-        # AI: 按节名取该节模型的字段；名字对不上或不是模型时返回空
-        field = cls.model_fields.get(name)
-        model = _model_of(field) if field is not None else None
-        return model.model_fields if model is not None else {}
-
-
-EXAMPLE_HEADER = f"""\
-# BOSS 岗位采集与投递配置（TOML）
-#
-# 本文件由 `job-hunt config-example` 从模型字段生成，请勿手工维护。
-# 未取消注释的键一律不生效，等同于没有这一行；默认值只存在于模型字段里。
-#
-# 用法：写入 {CONFIG_TOML_PATH}，只取消注释你确实要改的项。
-# 生效顺序：模型默认值 < 配置文件 < 命令行参数"""
-
-
-def _format_default(value: object) -> str:
-    # AI: 路径默认值落在工作区内才转相对，避免示例写死本机目录；其余类型交给 json
-    if isinstance(value, pathlib.Path):
-        relative = (
-            value.relative_to(WORKSPACE_DIR)
-            if value.is_relative_to(WORKSPACE_DIR)
-            else value
-        )
-        return json.dumps(relative.as_posix(), ensure_ascii=False)
-    return json.dumps(value, ensure_ascii=False)
+        # AI: 支持 collect.boss 这类点号路径，逐层取到叶子模型的字段
+        model: type[BaseModel] = cls
+        for part in name.split("."):
+            field = model.model_fields.get(part)
+            nested = _model_of(field) if field is not None else None
+            if nested is None:
+                return {}
+            model = nested
+        return model.model_fields
 
 
 def _model_of(field: FieldInfo) -> type[BaseModel] | None:
@@ -150,54 +141,6 @@ def _model_of(field: FieldInfo) -> type[BaseModel] | None:
     if isinstance(annotation, type) and issubclass(annotation, BaseModel):
         return annotation
     return None
-
-
-def _field_lines(name: str, field: FieldInfo, value: object) -> list[str]:
-    note = [f"# {field.description}"] if field.description else []
-    # AI: TOML 没有 null，默认值为 None 的键在示例里只留键名，语义就是「不写这一行」
-    if value is None:
-        return [*note, f"# {name}"]
-    default = _format_default(value)
-    return [*note, f"# {name} = {default}"]
-
-
-def _render_section(
-    prefix: str,
-    model: type[BaseModel],
-    description: str,
-    instance: BaseModel,
-) -> list[str]:
-    # AI: 父表的键必须排在子表之前，否则 TOML 会把它解析成子表的键
-    scalars: list[str] = []
-    nested: list[str] = []
-    for name, field in model.model_fields.items():
-        # AI: 默认值取自实例而非字段，否则嵌套模型的类级默认会盖掉 default_factory
-        value = getattr(instance, name)
-        sub = _model_of(field)
-        if sub is None:
-            scalars.extend(["", *_field_lines(name, field, value)])
-        else:
-            nested.extend(
-                _render_section(f"{prefix}.{name}", sub, field.description or "", value)
-            )
-    return ["", "# " + "=" * 60, f"# {description}", f"[{prefix}]", *scalars, *nested]
-
-
-def render_example_toml() -> str:
-    # AI: 顶层字段整体先输出、节后输出，与两者在 model_fields 中的顺序无关
-    instance = JobHuntConfig()
-    top: list[str] = []
-    sections: list[str] = []
-    for name, field in instance.model_fields.items():
-        value = getattr(instance, name)
-        model = _model_of(field)
-        if model is None:
-            top.extend(["", *_field_lines(name, field, value)])
-        else:
-            sections.extend(
-                _render_section(name, model, field.description or "", value)
-            )
-    return "\n".join([EXAMPLE_HEADER, *top, *sections]) + "\n"
 
 
 def merge_overrides(
@@ -228,5 +171,9 @@ def convert_cli_args_to_overrides(args: argparse.Namespace) -> dict[str, object]
         elif dest in JobHuntConfig.model_fields:
             overrides[dest] = value
     if section_values:
-        overrides[section_name] = section_values
+        if section_name:
+            # AI: 点号节名（如 collect.boss）要拆成嵌套 dict，Pydantic 才能对上子模型
+            for part in reversed(section_name.split(".")):
+                section_values = {part: section_values}
+        overrides = merge_overrides(overrides, section_values)
     return overrides

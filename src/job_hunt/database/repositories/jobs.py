@@ -34,17 +34,14 @@ class JobRepository:
                 setattr(existing, key, value)
         return "new" if is_new else "updated"
 
-    def pending_jobs(
-        self, limit: int, platform: PlatformEnum | None = None
-    ) -> list[JobPosting]:
+    def pending_jobs(self, limit: int, platform: PlatformEnum) -> list[JobPosting]:
         stmt = (
             select(JobModel)
             .where(JobModel.interested.is_(None))
+            .where(JobModel.platform == platform)
             .order_by(JobModel.first_seen_at.desc())
             .limit(limit)
         )
-        if platform is not None:
-            stmt = stmt.where(JobModel.platform == platform)
         rows = list(self._db_session.scalars(stmt).all())
         return [JobPosting.model_validate(row) for row in rows]
 

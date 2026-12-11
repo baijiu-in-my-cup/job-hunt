@@ -92,17 +92,23 @@ class JobModel(MappedBase):
     job_rank: Mapped[str] = mapped_column(
         String(32), nullable=False, default="", comment="职位在搜索结果中的排名序号"
     )
-    job_url: Mapped[str] = mapped_column(
-        String(256), nullable=False, default="", comment="职位详情页完整 URL"
+    job_url: Mapped[str | None] = mapped_column(
+        String(256),
+        nullable=True,
+        default=None,
+        comment="职位详情页完整 URL；缺失为 NULL",
     )
-    company_url: Mapped[str] = mapped_column(
-        String(256), nullable=False, default="", comment="公司主页完整 URL"
+    company_url: Mapped[str | None] = mapped_column(
+        String(256),
+        nullable=True,
+        default=None,
+        comment="公司主页完整 URL；缺失为 NULL",
     )
-    description: Mapped[str] = mapped_column(
+    description: Mapped[str | None] = mapped_column(
         Text,
-        nullable=False,
-        default="",
-        comment="职位描述全文；BOSS 从列表侧栏 .job-detail-body p.desc 提取",
+        nullable=True,
+        default=None,
+        comment="职位描述全文；BOSS 从列表侧栏 .job-detail-body p.desc 提取，缺失为 NULL",
     )
     first_seen_at: Mapped[str] = mapped_column(
         String(32),
@@ -170,7 +176,7 @@ class TraceModel(MappedBase):
     domain: Mapped[str] = mapped_column(
         String(64),
         nullable=False,
-        comment="运行所属域，形如 boss.collect、boss.deliver、eval.apply；与具体平台绑定的命令带平台前缀",
+        comment="运行所属域，形如 collect.boss、collect.job51、deliver.boss、eval.apply、eval.context；动作在前，eval 本身即动作",
     )
     started_at: Mapped[str] = mapped_column(
         String(32), nullable=False, comment="运行开始时间，ISO 字符串"

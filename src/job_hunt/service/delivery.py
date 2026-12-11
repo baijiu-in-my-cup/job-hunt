@@ -21,7 +21,7 @@ class BossDeliveryService:
         limit: int,
         options: ChatOptions,
     ) -> Trace:
-        trace = Trace(domain="boss.deliver", started_at=datetime.now())
+        trace = Trace(domain="deliver.boss", started_at=datetime.now())
         with self.database.session() as db_session:
             Repositories(db_session).traces.save(trace)
 
@@ -76,6 +76,7 @@ class BossDeliveryService:
             )
             for conversation in conversations
             if (job := jobs.get(conversation.job_id)) is not None
+            and job.job_url is not None
         ]
         statuses: list[str] = []
         failures: list[dict[str, str]] = []

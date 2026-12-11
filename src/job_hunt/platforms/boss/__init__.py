@@ -5,6 +5,7 @@ from pydantic import BaseModel, Field, model_validator
 from rebrowser_playwright.async_api import Page
 from rebrowser_playwright.async_api import expect as pw_expect
 
+from job_hunt.platforms import CollectOptions
 from job_hunt.schemas import (
     BossChatSnapshot,
     DeliveryTarget,
@@ -12,7 +13,7 @@ from job_hunt.schemas import (
     TimeInterval,
 )
 
-from .collect import CollectOptions, CollectWorker
+from .collect import CollectBossOptions, CollectWorker
 from .delivery import ChatWorker
 
 
@@ -48,7 +49,10 @@ class BossPage:
         self, options: CollectOptions | None = None
     ) -> AsyncIterator[JobPosting]:
         # AI: 平台层只产出领域数据；运行记录与异常兜底属于 service，避免平台认识运行记录模型
-        options = options or CollectOptions()
+        options = options or CollectBossOptions()
+        assert isinstance(options, CollectBossOptions), (
+            "BOSS 采集必须用 CollectBossOptions"
+        )
         await self.expect_to_login()
         collect_worker = CollectWorker(page=self.page, options=options)
         async for job_item in collect_worker.run():

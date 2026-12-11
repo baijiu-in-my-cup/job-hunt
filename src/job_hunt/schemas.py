@@ -71,11 +71,15 @@ class JobPosting(BaseModel):
         description="职位发布时间，51job 来自 sensorsdata.jobTime；BOSS 无此字段，为 None",
     )
     job_rank: str = Field(default="", description="职位在搜索结果中的排名序号")
-    job_url: str = Field(default="", description="职位详情页完整 URL")
-    company_url: str = Field(default="", description="公司主页完整 URL")
-    description: str = Field(
-        default="",
-        description="职位描述全文；BOSS 从列表侧栏 .job-detail-body p.desc 提取",
+    job_url: str | None = Field(
+        default=None, description="职位详情页完整 URL；缺失为 None"
+    )
+    company_url: str | None = Field(
+        default=None, description="公司主页完整 URL；缺失为 None"
+    )
+    description: str | None = Field(
+        default=None,
+        description="职位描述全文；BOSS 从列表侧栏 .job-detail-body p.desc 提取，缺失为 None",
     )
     first_seen_at: datetime = Field(
         description="首次采集到该职位的时间，upsert 时不更新"
@@ -111,7 +115,7 @@ class Trace(BaseModel):
         description="UUID7 运行记录标识",
     )
     domain: str = Field(
-        description="运行所属域，形如 boss.collect、boss.deliver、eval.apply；与具体平台绑定的命令带平台前缀"
+        description="运行所属域，形如 collect.boss、collect.job51、deliver.boss、eval.apply、eval.context；动作在前，eval 本身即动作"
     )
     started_at: datetime = Field(description="运行开始时间")
     ended_at: datetime | None = Field(

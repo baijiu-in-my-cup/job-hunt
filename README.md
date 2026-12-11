@@ -1,6 +1,6 @@
 # Job Hunt
 
-BOSS 直聘岗位采集、AI 评估与打招呼投递。程序负责浏览器操作与落库，判断由 AI 给出。目前只覆盖打招呼，投递简历尚未实现。
+BOSS 直聘与 51job 岗位采集、AI 评估与打招呼投递。程序负责浏览器操作与落库，判断由 AI 给出。目前只覆盖打招呼，投递简历尚未实现。
 
 ## 前置条件
 
@@ -17,7 +17,7 @@ BOSS 直聘岗位采集、AI 评估与打招呼投递。程序负责浏览器操
 chrome.exe --remote-debugging-port=9222 --user-data-dir=<独立目录>
 ```
 
-Chrome 136 起，用默认用户目录时调试端口不生效，所以 `--user-data-dir` 必须指向一个独立目录。这个 Chrome 首次启动后需要手动登录一次 BOSS，再用 `storage-state-save` 导出登录态。
+Chrome 136 起，用默认用户目录时调试端口不生效，所以 `--user-data-dir` 必须指向一个独立目录。这个 Chrome 首次启动后需要手动登录一次对应平台，再用 `storage-state-save-boss` / `storage-state-save-job51` 导出登录态。
 
 端点没有浏览器时，业务命令直接报错退出，不会尝试启动。端口可用 `--cdp` 覆盖。
 
@@ -37,26 +37,27 @@ uv tool install --editable .
 |---|---|
 | `input/resume/*.json` | 简历 JSON，结构不限；多份时取修改时间最新的一份 |
 | `input/job_hunt-boss.toml` | 配置，可选，见下文 |
-| `browser-storage-state/boss.json` | 登录态，见下节 |
+| `browser-storage-state/boss.json` | BOSS 登录态，见下节 |
+| `browser-storage-state/job51.json` | 51job 登录态，见下节 |
 
 ## 登录态
 
-采集与投递在连上的 Chrome 里新建隔离上下文，不继承浏览器自身的 cookie，登录态来自工作区下的 `browser-storage-state/boss.json`。
+采集与投递在连上的 Chrome 里新建隔离上下文，不继承浏览器自身的 cookie，登录态按平台分别存放。
 
-首次运行前需要这个文件。在已登录 BOSS 的 Chrome 上执行：
+首次运行前在已登录对应平台的 Chrome 上执行：
 
 ```bash
-job-hunt storage-state-save
+job-hunt storage-state-save-boss    # → browser-storage-state/boss.json
+job-hunt storage-state-save-job51   # → browser-storage-state/job51.json
 ```
 
-它连上 9222，把那个 Chrome 默认上下文的 cookie 写到上面那个路径，并打印实际写入位置。登录态过期后重新执行一次即可；文件放在别处时可用 `--storage-state` 指定。
+命令连上 9222，把那个 Chrome 默认上下文的 cookie 写到对应路径并打印出来。登录态过期后重新执行一次即可。
 
 ## 配置
 
-配置文件是工作区下的 `input/job_hunt-boss.toml`，可选；不写则全部用默认值。
+配置文件是工作区下的 `input/job_hun.toml`，可选；不写则全部用默认值。
 
 ```bash
-job-hunt config-example   # 可写的键与默认值
 job-hunt config-show      # 合成后的生效值
 ```
 
@@ -64,10 +65,11 @@ job-hunt config-show      # 合成后的生效值
 
 ```bash
 # 采集一页
-job-hunt collect --page-start 1 --page-end 1
+job-hunt collect-boss --page-start 1 --page-end 1
+job-hunt collect-job51 --page-start 1 --page-end 1
 
-# 取评估上下文（简历 + 待评估岗位）
-job-hunt eval-context
+# 取评估上下文（简历 + 待评估岗位），--platform 必填，运行时指明
+job-hunt eval-context --platform boss
 
 # 把判断结果用 JSON 数组从 stdin 写回
 echo '[{"platform":"boss","job_id":"...","interested":true,"greeting_message":"..."}]' | job-hunt eval-apply

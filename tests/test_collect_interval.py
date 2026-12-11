@@ -1,7 +1,7 @@
 import asyncio
 from unittest.mock import AsyncMock, MagicMock, patch
 
-from job_hunt.platforms.boss.collect import CollectOptions, CollectWorker
+from job_hunt.platforms.boss.collect import CollectBossOptions, CollectWorker
 from job_hunt.schemas import TimeInterval
 
 
@@ -9,7 +9,9 @@ def _make_worker(next_page_interval: TimeInterval) -> CollectWorker:
     page = MagicMock()
     page.goto = AsyncMock()
     page.locator.return_value.last.scroll_into_view_if_needed = AsyncMock()
-    return CollectWorker(page, CollectOptions(next_page_interval=next_page_interval))
+    return CollectWorker(
+        page, CollectBossOptions(next_page_interval=next_page_interval)
+    )
 
 
 def _run_scenario(worker: CollectWorker, sleeps: list[float]) -> None:

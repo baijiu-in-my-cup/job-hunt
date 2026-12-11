@@ -104,7 +104,7 @@ def test_platform_column_roundtrips_enum_and_stores_value(database: Database) ->
         assert column_type == "VARCHAR(32)"
 
 
-def test_platform_filters_accept_member_and_plain_value(database: Database) -> None:
+def test_platform_filters_with_enum_member(database: Database) -> None:
     with database.session() as db_session:
         db_session.add(
             JobModel(
@@ -122,4 +122,7 @@ def test_platform_filters_accept_member_and_plain_value(database: Database) -> N
         assert (
             repositories.jobs.pending_jobs(10, PlatformEnum.BOSS)[0].job_id == "job-1"
         )
-        assert repositories.jobs.pending_jobs(10, None)[0].job_id == "job-1"
+        assert (
+            repositories.jobs.pending_jobs(10, PlatformEnum("boss"))[0].job_id
+            == "job-1"
+        )
