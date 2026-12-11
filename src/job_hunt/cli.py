@@ -221,7 +221,7 @@ class EvalApplyCommand(EvalCommand):
     description = (
         "stdin 接收 JSON 数组，每个元素是一次评估结论：\n"
         "\n"
-        '  {"platform": "boss",\n'
+        '  {"platform": "job51|boss",\n'
         '   "job_id": "岗位 id，取自 eval-context 输出",\n'
         '   "interested": true,\n'
         '   "greeting_message": "要发送的招呼话术"}\n'
