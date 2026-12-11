@@ -1,8 +1,6 @@
 from collections.abc import AsyncIterator
 
-from rebrowser_playwright.async_api import Page
-
-from job_hunt.platforms import CollectOptions
+from job_hunt.platforms import CollectOptions, PlatformPage
 from job_hunt.schemas import JobPosting
 
 from .collect import CollectJob51Options, CollectWorker
@@ -10,10 +8,7 @@ from .collect import CollectJob51Options, CollectWorker
 __all__ = ["CollectJob51Options", "Job51Page"]
 
 
-class Job51Page:
-    def __init__(self, page: Page) -> None:
-        self.page = page
-
+class Job51Page(PlatformPage):
     async def collect(
         self, options: CollectOptions | None = None
     ) -> AsyncIterator[JobPosting]:

@@ -2,10 +2,9 @@ import asyncio
 from collections.abc import AsyncIterator
 
 from pydantic import BaseModel, Field, model_validator
-from rebrowser_playwright.async_api import Page
 from rebrowser_playwright.async_api import expect as pw_expect
 
-from job_hunt.platforms import CollectOptions
+from job_hunt.platforms import CollectOptions, PlatformPage
 from job_hunt.schemas import (
     BossChatSnapshot,
     DeliveryTarget,
@@ -31,10 +30,7 @@ class ChatOptions(BaseModel):
         return self
 
 
-class BossPage:
-    def __init__(self, page: Page) -> None:
-        self.page = page
-
+class BossPage(PlatformPage):
     async def expect_to_login(self) -> None:
         await self.page.goto("https://www.zhipin.com/", wait_until="domcontentloaded")
         # AI: 未登录访问首页不跳转，改判已登录才渲染的元素

@@ -1,6 +1,10 @@
-from pydantic import BaseModel, ConfigDict, Field, model_validator
+from abc import ABC, abstractmethod
+from collections.abc import AsyncIterator
 
-from job_hunt.schemas import TimeInterval
+from pydantic import BaseModel, ConfigDict, Field, model_validator
+from rebrowser_playwright.async_api import Page
+
+from job_hunt.schemas import JobPosting, TimeInterval
 
 
 # AI: 公共参数只放各平台同义的项；平台专属的筛选项与 URL 编码留在各自子类
@@ -37,3 +41,14 @@ class CollectOptions(BaseModel):
         if self.page_end < self.page_start:
             raise ValueError("page_end 不能小于 page_start")
         return self
+
+
+# AI: 门面基类只收两个平台共有的 page 持有与采集契约；BOSS 独占的登录/聊天留在子类
+class PlatformPage(ABC):
+    def __init__(self, page: Page) -> None:
+        self.page = page
+
+    @abstractmethod
+    def collect(
+        self, options: CollectOptions | None = None
+    ) -> AsyncIterator[JobPosting]: ...
