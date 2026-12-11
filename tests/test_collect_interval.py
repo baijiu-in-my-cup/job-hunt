@@ -22,7 +22,9 @@ def _run_scenario(worker: CollectWorker, sleeps: list[float]) -> None:
     async def scenario() -> None:
         with (
             patch("job_hunt.platforms.boss.collect.asyncio.sleep", new=fake_sleep),
-            patch.object(CollectWorker, "_take_page", new=AsyncMock(return_value=response)),
+            patch.object(
+                CollectWorker, "_take_page", new=AsyncMock(return_value=response)
+            ),
         ):
             async for _ in worker.run():
                 pass
