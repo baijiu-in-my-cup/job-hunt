@@ -1,5 +1,6 @@
 import asyncio
 from collections.abc import AsyncIterator, Awaitable
+from typing import Literal
 from urllib.parse import urlparse
 
 from loguru import logger
@@ -12,12 +13,29 @@ from job_hunt.schemas import JobPosting, TimeInterval
 from .raw_schemas import BossJobListResponse
 
 
+# AI: 值域用 Literal 定死，非法值在构造时就被拦；codes 是站点参数编码，与值域解耦成纯查表
 class CollectOptions(BaseModel):
     model_config = ConfigDict(extra="forbid")
 
-    city: str = Field(
+    city: Literal[
+        "北京",
+        "上海",
+        "广州",
+        "深圳",
+        "武汉",
+        "西安",
+        "杭州",
+        "南京",
+        "成都",
+        "重庆",
+        "东莞",
+        "佛山",
+        "珠海",
+        "中山",
+        "惠州",
+    ] = Field(
         default="广州",
-        description="采集城市中文名；合法值：北京/上海/广州/深圳/武汉/西安/杭州/南京/成都/重庆/东莞/佛山/珠海/中山/惠州",
+        description="采集城市中文名",
         json_schema_extra={
             "codes": {
                 "北京": "101010100",
@@ -38,15 +56,15 @@ class CollectOptions(BaseModel):
             }
         },
     )
-    education: str = Field(
+    education: Literal[
+        "", "初中及以下", "中专/中技", "高中", "大专", "本科", "硕士", "博士"
+    ] = Field(
         default="本科",
-        description="学历要求中文名，空字符串表示不限；合法值：初中及以下/高中/中专/中技/大专/本科/硕士/博士",
+        description="学历要求中文名，空字符串表示不限",
         json_schema_extra={
             "codes": {
                 "初中及以下": "209",
                 "中专/中技": "208",
-                "中技": "208",
-                "中专": "208",
                 "高中": "206",
                 "大专": "202",
                 "本科": "203",
@@ -55,9 +73,19 @@ class CollectOptions(BaseModel):
             }
         },
     )
-    industry: str = Field(
+    industry: Literal[
+        "",
+        "互联网",
+        "电子商务",
+        "计算机软件",
+        "生活服务(O2O)",
+        "企业服务",
+        "医疗健康",
+        "游戏",
+        "社交网络与媒体",
+    ] = Field(
         default="",
-        description="行业中文名，空字符串表示不限；合法值：互联网/电子商务/计算机软件/生活服务(O2O)/企业服务/医疗健康/游戏/社交网络与媒体",
+        description="行业中文名，空字符串表示不限",
         json_schema_extra={
             "codes": {
                 "互联网": "0",
@@ -71,9 +99,13 @@ class CollectOptions(BaseModel):
             }
         },
     )
-    company_size: list[str] = Field(
-        default_factory=lambda: ["20-99人", "100-499人"],
-        description="公司规模中文名列表，BOSS 原生多选一次拼成 scale 参数；空列表表示不限；合法值：0-20人/20-99人/100-499人/500-999人/1000-9999人/10000人以上",
+    company_size: list[
+        Literal[
+            "0-20人", "20-99人", "100-499人", "500-999人", "1000-9999人", "10000人以上"
+        ]
+    ] = Field(
+        default_factory=list,
+        description="公司规模中文名列表，BOSS 原生多选一次拼成 scale 参数；空列表表示不限",
         json_schema_extra={
             "codes": {
                 "0-20人": "301",
@@ -85,9 +117,21 @@ class CollectOptions(BaseModel):
             }
         },
     )
-    experience: list[str] = Field(
-        default_factory=lambda: ["1-3年"],
-        description="工作经验中文名列表，BOSS 原生多选一次拼成 experience 参数；空列表表示不限；合法值：不限/在校生/应届生/经验不限/1年以内/1-3年/3-5年/5-10年/10年以上",
+    experience: list[
+        Literal[
+            "不限",
+            "在校生",
+            "应届生",
+            "经验不限",
+            "1年以内",
+            "1-3年",
+            "3-5年",
+            "5-10年",
+            "10年以上",
+        ]
+    ] = Field(
+        default_factory=list,
+        description="工作经验中文名列表，BOSS 原生多选一次拼成 experience 参数；空列表表示不限",
         json_schema_extra={
             "codes": {
                 "不限": "0",
@@ -128,8 +172,19 @@ class CollectOptions(BaseModel):
         description="点击岗位卡片前的随机等待区间（秒），避免机械连续点击",
     )
 
-    def _code_of(self, field_name: str, value: str) -> str:
-        # AI: 映射内联在字段元数据中而非模块级常量表，校验与 URL 生成共用同一份数据
+    @model_validator(mode="after")
+    def validate_ranges(self) -> CollectOptions:
+        # AI: min<=max 由 TimeInterval 保证，这里只管按用途的上限；筛选项值域由 Literal 在构造时拦
+        if self.next_page_interval.max_seconds > 60:
+            raise ValueError("next_page_interval 的最大值不能超过 60 秒")
+        if self.card_click_interval.max_seconds > 30:
+            raise ValueError("card_click_interval 的最大值不能超过 30 秒")
+        if self.page_end < self.page_start:
+            raise ValueError("page_end 不能小于 page_start")
+        return self
+
+    def _code(self, field_name: str, value: str) -> str:
+        # AI: 映射内联在字段元数据里，不另立模块级常量表
         extra: object = type(self).model_fields[field_name].json_schema_extra
         if not isinstance(extra, dict):
             raise TypeError(f"{field_name} 缺少 code 映射")
@@ -141,45 +196,25 @@ class CollectOptions(BaseModel):
             raise ValueError(f"{field_name} 的值 {value!r} 非法，合法值：{valid}")
         return str(codes[value])
 
-    @model_validator(mode="after")
-    def validate_ranges(self) -> CollectOptions:
-        # AI: min<=max 由 TimeInterval 保证，这里只管按用途的上限
-        if self.next_page_interval.max_seconds > 60:
-            raise ValueError("next_page_interval 的最大值不能超过 60 秒")
-        if self.card_click_interval.max_seconds > 30:
-            raise ValueError("card_click_interval 的最大值不能超过 30 秒")
-        if self.page_end < self.page_start:
-            raise ValueError("page_end 不能小于 page_start")
-        self._code_of("city", self.city)
-        if self.education:
-            self._code_of("education", self.education)
-        if self.industry:
-            self._code_of("industry", self.industry)
-        if self.experience:
-            self._code_of("experience", self.experience[0])
-        for size in self.company_size:
-            self._code_of("company_size", size)
-        return self
-
     @property
     def url(self) -> str:
         # AI: 手写拼接而非 urlencode：逗号不转义，与 BOSS 页面原生参数一致
         params = {
             "query": "",
-            "city": self._code_of("city", self.city),
+            "city": self._code("city", self.city),
         }
         if self.experience:
             # AI: BOSS 经验原生多选，逗号分隔多个 code
             params["experience"] = ",".join(
-                self._code_of("experience", value) for value in self.experience
+                self._code("experience", value) for value in self.experience
             )
         if self.education:
-            params["degree"] = self._code_of("education", self.education)
+            params["degree"] = self._code("education", self.education)
         if self.industry:
-            params["industry"] = self._code_of("industry", self.industry)
+            params["industry"] = self._code("industry", self.industry)
         if self.company_size:
             params["scale"] = ",".join(
-                self._code_of("company_size", size) for size in self.company_size
+                self._code("company_size", size) for size in self.company_size
             )
         query = "&".join(f"{key}={value}" for key, value in params.items())
         return f"https://www.zhipin.com/web/geek/jobs?{query}"

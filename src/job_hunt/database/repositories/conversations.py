@@ -4,7 +4,12 @@ from sqlalchemy import literal_column, select, tuple_
 from sqlalchemy.orm import Session
 
 from job_hunt.database.models import ConversationModel
-from job_hunt.schemas import BossChatSnapshot, Conversation, EvaluationItem
+from job_hunt.schemas import (
+    BossChatSnapshot,
+    Conversation,
+    EvaluationItem,
+    PlatformEnum,
+)
 
 # AI: 连续失败超过这个次数就不再自动重试，避免永久失败的岗位反复消耗配额
 MAX_DELIVERY_RETRIES = 3
@@ -14,7 +19,7 @@ class ConversationRepository:
     def __init__(self, db_session: Session) -> None:
         self._db_session = db_session
 
-    def to_deliver(self, limit: int, platform: str) -> list[Conversation]:
+    def to_deliver(self, limit: int, platform: PlatformEnum) -> list[Conversation]:
         # AI: 待发队列是 AI 尚未发出、未超重试上限的会话；别人先开口的不重发
         stmt = (
             select(ConversationModel)
@@ -79,7 +84,7 @@ class ConversationRepository:
                 discarded += 1
         return created, discarded
 
-    def save(self, platform: str, snapshot: BossChatSnapshot) -> None:
+    def save(self, platform: PlatformEnum, snapshot: BossChatSnapshot) -> None:
         # AI: 快照只带会话内容，platform / created_at / retry_count 由仓储按现有记录补齐
         existing = self._db_session.get(ConversationModel, (platform, snapshot.job_id))
         # AI: 发出去了就清零；仍 pending 且带原因说明这次尝试失败

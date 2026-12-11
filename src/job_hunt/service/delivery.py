@@ -7,7 +7,7 @@ from job_hunt.browser_manager import BrowserManager
 from job_hunt.database.repositories import Repositories
 from job_hunt.database.sqlite_engine import Database
 from job_hunt.platforms.boss import BossPage, ChatOptions
-from job_hunt.schemas import DeliveryTarget, Trace
+from job_hunt.schemas import DeliveryTarget, PlatformEnum, Trace
 
 
 class BossDeliveryService:
@@ -54,11 +54,14 @@ class BossDeliveryService:
     ) -> dict[str, object]:
         with self.database.session() as db_session:
             repositories = Repositories(db_session)
-            conversations = repositories.conversations.to_deliver(limit, "boss")
+            conversations = repositories.conversations.to_deliver(
+                limit, PlatformEnum.BOSS
+            )
             jobs = {
                 job.job_id: job
                 for job in repositories.jobs.get_jobs(
-                    platform="boss", job_ids=[item.job_id for item in conversations]
+                    platform=PlatformEnum.BOSS,
+                    job_ids=[item.job_id for item in conversations],
                 )
             }
         # AI: 队列由会话决定，岗位只补打开页面需要的 url / 标题 / 公司名
@@ -79,7 +82,7 @@ class BossDeliveryService:
         async for snapshot in BossPage(page).chat(targets, options):
             # AI: 每个岗位单独提交，页面上已完成的那条不会因后续失败回滚
             with self.database.session() as db_session:
-                Repositories(db_session).conversations.save("boss", snapshot)
+                Repositories(db_session).conversations.save(PlatformEnum.BOSS, snapshot)
             statuses.append(snapshot.status)
             # AI: 单岗位失败原因只留最后一次在会话上，历史靠 trace 留存
             if snapshot.error is not None:

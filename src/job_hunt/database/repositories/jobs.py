@@ -2,7 +2,7 @@ from sqlalchemy import select, tuple_
 from sqlalchemy.orm import Session
 
 from job_hunt.database.models import JobModel
-from job_hunt.schemas import EvaluationItem, JobPosting
+from job_hunt.schemas import EvaluationItem, JobPosting, PlatformEnum
 
 # AI: 采集 upsert 不可覆盖的字段：主键与首次采集时间由历史维护，动作/评估字段由各自流程写入
 UPSERT_IMMUTABLE_FIELDS = {
@@ -34,23 +34,27 @@ class JobRepository:
                 setattr(existing, key, value)
         return "new" if is_new else "updated"
 
-    def pending_jobs(self, limit: int, platform: str = "") -> list[JobPosting]:
+    def pending_jobs(
+        self, limit: int, platform: PlatformEnum | None = None
+    ) -> list[JobPosting]:
         stmt = (
             select(JobModel)
             .where(JobModel.interested.is_(None))
             .order_by(JobModel.first_seen_at.desc())
             .limit(limit)
         )
-        if platform:
+        if platform is not None:
             stmt = stmt.where(JobModel.platform == platform)
         rows = list(self._db_session.scalars(stmt).all())
-        return [JobPosting.from_model(row) for row in rows]
+        return [JobPosting.model_validate(row) for row in rows]
 
-    def get_job(self, platform: str, job_id: str) -> JobPosting | None:
+    def get_job(self, platform: PlatformEnum, job_id: str) -> JobPosting | None:
         row = self._db_session.get(JobModel, (platform, job_id))
-        return JobPosting.from_model(row) if row is not None else None
+        return JobPosting.model_validate(row) if row is not None else None
 
-    def get_jobs(self, *, platform: str, job_ids: list[str]) -> list[JobPosting]:
+    def get_jobs(
+        self, *, platform: PlatformEnum, job_ids: list[str]
+    ) -> list[JobPosting]:
         # AI: 批量取，缺号不报错；查不到的 id 由调用方自己判断是否需要
         if not job_ids:
             return []
@@ -59,7 +63,7 @@ class JobRepository:
             JobModel.job_id.in_(job_ids),
         )
         rows = self._db_session.scalars(stmt).all()
-        return [JobPosting.from_model(row) for row in rows]
+        return [JobPosting.model_validate(row) for row in rows]
 
     def apply_evaluations(self, items: list[EvaluationItem]) -> None:
         # AI: 评估结论落在 jobs.interested；缺号说明结果对不上采集记录，宁可整批失败也不写半截

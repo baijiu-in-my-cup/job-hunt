@@ -1,18 +1,41 @@
 import uuid
 
-from sqlalchemy import JSON, Boolean, String, Text
+from sqlalchemy import JSON, Boolean, String, Text, TypeDecorator
+from sqlalchemy.engine import Dialect
 from sqlalchemy.orm import Mapped, mapped_column
 
+from job_hunt.schemas import PlatformEnum
+
 from .sqlite_engine import MappedBase
+
+
+class PlatformType(TypeDecorator[PlatformEnum]):
+    # AI: SQLAlchemy 的 Enum 默认按成员名存 'BOSS'，与库里 'boss' 不兼容；这里显式按 value 存取
+    impl = String(32)
+    cache_ok = True
+
+    def process_bind_param(
+        self, value: PlatformEnum | str | None, dialect: Dialect
+    ) -> str | None:
+        if value is None:
+            return None
+        return PlatformEnum(value).value
+
+    def process_result_value(
+        self, value: str | None, dialect: Dialect
+    ) -> PlatformEnum | None:
+        if value is None:
+            return None
+        return PlatformEnum(value)
 
 
 class JobModel(MappedBase):
     __tablename__ = "jobs"
 
-    platform: Mapped[str] = mapped_column(
-        String(32),
+    platform: Mapped[PlatformEnum] = mapped_column(
+        PlatformType(),
         primary_key=True,
-        comment="采集平台标识，51job 或 boss；与 job_id 共同构成复合主键",
+        comment="采集平台标识；与 job_id 共同构成复合主键",
     )
     job_id: Mapped[str] = mapped_column(
         String(64),
@@ -169,8 +192,10 @@ class ConversationModel(MappedBase):
     __tablename__ = "conversations"
     # AI: 复合主键即业务身份，一岗一条；不设外键，岗位删除后会话仍留存
 
-    platform: Mapped[str] = mapped_column(
-        String(32), primary_key=True, comment="会话所属平台，51job 或 boss"
+    platform: Mapped[PlatformEnum] = mapped_column(
+        PlatformType(),
+        primary_key=True,
+        comment="会话所属平台",
     )
     job_id: Mapped[str] = mapped_column(
         String(64), primary_key=True, comment="会话关联岗位的平台内唯一标识"

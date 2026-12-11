@@ -12,6 +12,7 @@ from pydantic.fields import FieldInfo
 
 from job_hunt.platforms.boss import ChatOptions
 from job_hunt.platforms.boss.collect import CollectOptions
+from job_hunt.schemas import PlatformEnum
 
 # AI: 工作区的默认位置，全包只有这一处定义
 WORKSPACE_HOME = pathlib.Path.home() / ".job-hunt"
@@ -26,10 +27,18 @@ WORKSPACE_DIR = pathlib.Path(
 CONFIG_TOML_PATH = WORKSPACE_DIR / "input/job_hunt-boss.toml"
 
 
-WorkspacePath = Annotated[
+type WorkspacePath = Annotated[
     pathlib.Path,
     BeforeValidator(lambda v: (WORKSPACE_DIR / v).resolve()),
 ]
+
+
+def _blank_as_none(value: object) -> object:
+    # AI: 配置里留空与不写同义，在入口归一成 None，字段内部只有「限定某平台 / 全部平台」两态
+    return None if isinstance(value, str) and not value.strip() else value
+
+
+type PlatformFilter = Annotated[PlatformEnum | None, BeforeValidator(_blank_as_none)]
 
 
 class EvalOptions(BaseModel):
@@ -40,9 +49,9 @@ class EvalOptions(BaseModel):
         ge=1,
         description="一次评估的岗位数量上限，对应 eval-context",
     )
-    platform: str = Field(
-        default="",
-        description="限定评估的平台，空字符串表示全部平台",
+    platform: PlatformFilter = Field(
+        default=None,
+        description="限定评估的平台；不写、null 或空串都表示全部平台",
     )
     resume_dir: WorkspacePath = Field(
         default=WORKSPACE_DIR / "input/resume",
@@ -144,8 +153,11 @@ def _model_of(field: FieldInfo) -> type[BaseModel] | None:
 
 
 def _field_lines(name: str, field: FieldInfo, value: object) -> list[str]:
-    default = _format_default(value)
     note = [f"# {field.description}"] if field.description else []
+    # AI: TOML 没有 null，默认值为 None 的键在示例里只留键名，语义就是「不写这一行」
+    if value is None:
+        return [*note, f"# {name}"]
+    default = _format_default(value)
     return [*note, f"# {name} = {default}"]
 
 

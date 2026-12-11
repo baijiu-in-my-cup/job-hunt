@@ -1,11 +1,16 @@
 import random
 import uuid
 from datetime import datetime
+from enum import StrEnum
 from typing import Literal, Self
 
 from pydantic import BaseModel, ConfigDict, Field, model_validator
 
-from .database.models import JobModel
+
+# AI: 平台是复合主键的一半、跨三张表共用，落在契约层；ORM 列类型反向引用它，不再由 schemas 依赖 models
+class PlatformEnum(StrEnum):
+    BOSS = "boss"
+    JOB51 = "job51"
 
 
 class TimeInterval(BaseModel):
@@ -36,10 +41,7 @@ class JobPosting(BaseModel):
     # AI: 允许直接从 ORM 行构造，字段与列同名，多余列忽略
     model_config = ConfigDict(from_attributes=True)
 
-    platform: str = Field(
-        default="51job",
-        description="职位来源平台，51job 或 boss；与 job_id 共同构成唯一键",
-    )
+    platform: PlatformEnum = Field(description="职位来源平台；与 job_id 共同构成唯一键")
     job_id: str = Field(
         description="平台内职位唯一标识；51job 来自 sensorsdata.jobId，BOSS 来自 encryptJobId"
     )
@@ -102,11 +104,6 @@ class JobPosting(BaseModel):
         description="平台原始上下文，如 BOSS securityId/lid，仅用于当前会话动作",
     )
 
-    @classmethod
-    def from_model(cls, row: JobModel) -> Self:
-        # AI: 按字段名从 ORM 行取属性；评估与动作字段不在 JobPosting 中，交由 Pydantic 忽略
-        return cls.model_validate(row)
-
 
 class Trace(BaseModel):
     id: str = Field(
@@ -140,9 +137,7 @@ class Trace(BaseModel):
 
 # AI: LLM 响应只含判断与话术；用哪份简历属于投递阶段的配置，不进评估契约
 class EvaluationItem(BaseModel):
-    platform: str = Field(
-        description="评估所属平台，51job 或 boss；与 job_id 共同定位岗位"
-    )
+    platform: PlatformEnum = Field(description="评估所属平台；与 job_id 共同定位岗位")
     job_id: str = Field(description="被评估岗位的平台内唯一标识")
     interested: bool = Field(description="是否列入意向；true 列入，false 不列入")
     greeting_message: str = Field(
@@ -161,7 +156,7 @@ class EvaluationItem(BaseModel):
 
 class DeliveryTarget(BaseModel):
     # AI: 动作指令由 status=pending 且 initiator=ai 的会话派生；话术取自会话，岗位只提供页面定位信息
-    platform: str = Field(description="动作所属平台，当前为 boss")
+    platform: PlatformEnum = Field(description="动作所属平台，当前为 boss")
     job_id: str = Field(description="目标岗位的平台内唯一标识")
     job_url: str = Field(description="岗位详情页完整 URL，打招呼时直接导航")
     title: str = Field(description="职位名称，用于聊天页校验是否命中目标岗位")
@@ -218,7 +213,7 @@ class Conversation(BaseModel):
     # AI: 允许直接从 ORM 行构造，字段与列同名，多余列忽略
     model_config = ConfigDict(from_attributes=True)
 
-    platform: str = Field(description="会话所属平台，51job 或 boss")
+    platform: PlatformEnum = Field(description="会话所属平台")
     job_id: str = Field(description="会话关联岗位的平台内唯一标识")
     status: DeliveryStatus = Field(
         description="会话状态：pending AI 尚未发出话术 / sent AI 已发出"

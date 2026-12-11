@@ -7,7 +7,7 @@ import pytest
 from job_hunt.database.models import ConversationModel, JobModel
 from job_hunt.database.repositories import Repositories
 from job_hunt.database.sqlite_engine import Database
-from job_hunt.schemas import BossChatSnapshot, ChatMessage
+from job_hunt.schemas import BossChatSnapshot, ChatMessage, PlatformEnum
 
 GREETING = "您好，我对这个岗位很感兴趣"
 CREATED_AT = datetime(2026, 12, 10, 6, 0, 0)
@@ -73,7 +73,7 @@ def test_save_sent_clears_greeting_and_retry(database: Database) -> None:
 
     with database.session() as db_session:
         repositories = Repositories(db_session)
-        repositories.conversations.save("boss", snapshot)
+        repositories.conversations.save(PlatformEnum.BOSS, snapshot)
 
     row = load(database)
     assert (row.status, row.initiator) == ("sent", "ai")
@@ -90,7 +90,7 @@ def test_save_failure_counts_retry_and_keeps_greeting(database: Database) -> Non
 
     with database.session() as db_session:
         repositories = Repositories(db_session)
-        repositories.conversations.save("boss", snapshot)
+        repositories.conversations.save(PlatformEnum.BOSS, snapshot)
 
     row = load(database)
     assert (row.status, row.initiator) == ("pending", "ai")
@@ -105,7 +105,7 @@ def test_save_hr_first_clears_greeting_without_retry(database: Database) -> None
 
     with database.session() as db_session:
         repositories = Repositories(db_session)
-        repositories.conversations.save("boss", snapshot)
+        repositories.conversations.save(PlatformEnum.BOSS, snapshot)
 
     row = load(database)
     assert (row.status, row.initiator) == ("pending", "hr")
@@ -118,7 +118,7 @@ def test_save_inserts_when_conversation_missing(database: Database) -> None:
 
     with database.session() as db_session:
         repositories = Repositories(db_session)
-        repositories.conversations.save("boss", snapshot)
+        repositories.conversations.save(PlatformEnum.BOSS, snapshot)
 
     row = load(database)
     assert (row.status, row.initiator) == ("pending", "ai")
@@ -130,7 +130,7 @@ def test_to_deliver_returns_queued_conversation(database: Database) -> None:
 
     with database.session() as db_session:
         repositories = Repositories(db_session)
-        conversations = repositories.conversations.to_deliver(10, "boss")
+        conversations = repositories.conversations.to_deliver(10, PlatformEnum.BOSS)
 
     assert [item.job_id for item in conversations] == ["job-1"]
     assert conversations[0].pending_message == GREETING
@@ -160,7 +160,9 @@ def test_to_deliver_order_is_stable_when_created_at_ties(database: Database) -> 
     results = []
     for _ in range(2):
         with database.session() as db_session:
-            conversations = Repositories(db_session).conversations.to_deliver(2, "boss")
+            conversations = Repositories(db_session).conversations.to_deliver(
+                2, PlatformEnum.BOSS
+            )
         results.append([item.job_id for item in conversations])
 
     assert results[0] == results[1] == job_ids[:2]
@@ -175,7 +177,7 @@ def test_to_deliver_excludes_hr_initiated(database: Database) -> None:
 
     with database.session() as db_session:
         repositories = Repositories(db_session)
-        assert repositories.conversations.to_deliver(10, "boss") == []
+        assert repositories.conversations.to_deliver(10, PlatformEnum.BOSS) == []
 
 
 def test_get_jobs_returns_only_existing(database: Database) -> None:
@@ -184,7 +186,7 @@ def test_get_jobs_returns_only_existing(database: Database) -> None:
     with database.session() as db_session:
         repositories = Repositories(db_session)
         jobs = repositories.jobs.get_jobs(
-            platform="boss", job_ids=["job-1", "job-missing"]
+            platform=PlatformEnum.BOSS, job_ids=["job-1", "job-missing"]
         )
 
     assert [job.job_id for job in jobs] == ["job-1"]

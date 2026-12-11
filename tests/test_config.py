@@ -5,6 +5,7 @@ import pytest
 from pydantic import ValidationError
 
 from job_hunt.config import JobHuntConfig
+from job_hunt.schemas import PlatformEnum
 
 TOML_TEXT = """\
 cdp_endpoint_url = "http://127.0.0.1:9999"
@@ -86,3 +87,43 @@ def test_greeting_interval_upper_bound(tmp_path: pathlib.Path) -> None:
     )
     with pytest.raises(ValidationError):
         JobHuntConfig.build(toml_path=toml_path)
+
+
+def test_toml_accepts_platform_and_chinese_filters(tmp_path: pathlib.Path) -> None:
+    # AI: 配置文件里的写法不用跟着改：platform 收字符串值，筛选条件收中文名
+    toml_path = tmp_path / "job_hunt-boss.toml"
+    toml_path.write_text(TOML_TEXT + '\n[eval]\nplatform = "boss"\n', encoding="utf-8")
+    config = JobHuntConfig.build(toml_path=toml_path)
+    assert config.eval.platform is PlatformEnum.BOSS
+    assert config.collect.city == "深圳"
+    assert config.collect.education == "硕士"
+
+
+def test_toml_blank_platform_means_all(tmp_path: pathlib.Path) -> None:
+    # AI: 空串由 Annotated 校验器归一成 None，旧写法（platform = ""）不用改也能用
+    toml_path = tmp_path / "job_hunt-boss.toml"
+    toml_path.write_text('[eval]\nplatform = ""\n', encoding="utf-8")
+    config = JobHuntConfig.build(toml_path=toml_path)
+    assert config.eval.platform is None
+
+
+def test_toml_rejects_unknown_platform(tmp_path: pathlib.Path) -> None:
+    toml_path = tmp_path / "job_hunt-boss.toml"
+    toml_path.write_text('[eval]\nplatform = "zhipin"\n', encoding="utf-8")
+    with pytest.raises(ValidationError):
+        JobHuntConfig.build(toml_path=toml_path)
+
+
+def test_toml_rejects_unknown_city(tmp_path: pathlib.Path) -> None:
+    # AI: 非法城市在构造配置时就报错，不必等到访问 url 才发现
+    toml_path = tmp_path / "job_hunt-boss.toml"
+    toml_path.write_text('[collect]\ncity = "苏州"\n', encoding="utf-8")
+    with pytest.raises(ValidationError):
+        JobHuntConfig.build(toml_path=toml_path)
+
+
+def test_collect_url_uses_code_tables(tmp_path: pathlib.Path) -> None:
+    config = JobHuntConfig.build(toml_path=tmp_path / "missing.toml")
+    assert config.collect.url == (
+        "https://www.zhipin.com/web/geek/jobs?query=&city=101280100&degree=203"
+    )

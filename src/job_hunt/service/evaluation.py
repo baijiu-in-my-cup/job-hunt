@@ -10,6 +10,7 @@ from job_hunt.database.sqlite_engine import Database
 from job_hunt.schemas import (
     EvaluationItem,
     JobPosting,
+    PlatformEnum,
     Trace,
 )
 
@@ -108,7 +109,7 @@ class EvaluationService:
         self.database = database
 
     def contextualize(
-        self, limit: int, platform: str, resume_dir: pathlib.Path
+        self, limit: int, platform: PlatformEnum | None, resume_dir: pathlib.Path
     ) -> Trace:
         # AI: 只有这个动作读文件，故简历目录就地传参，不让 service 实例长期持有
         started_at = datetime.now()
