@@ -13,6 +13,7 @@ from pydantic import ValidationError as PydanticValidationError
 
 from job_hunt.browser_manager import BrowserManager
 from job_hunt.config import JobHuntConfig, render_example_toml
+from job_hunt.rebrowser_detector import DetectorError
 from job_hunt.schemas import EvaluationItem
 from job_hunt.service import JobHuntService
 
@@ -253,4 +254,8 @@ def run_cli() -> None:
     except PydanticValidationError as exc:
         for error in exc.errors():
             print(error["msg"], file=sys.stderr)
+        sys.exit(1)
+    # AI: 门禁未放行是可预期的中止，原文照打后退出，不走 traceback
+    except DetectorError as exc:
+        print(str(exc), file=sys.stderr)
         sys.exit(1)

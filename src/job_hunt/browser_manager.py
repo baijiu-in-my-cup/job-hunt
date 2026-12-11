@@ -16,6 +16,8 @@ from rebrowser_playwright.async_api import (
 )
 from rebrowser_playwright.async_api import expect as pw_expect
 
+from job_hunt.rebrowser_detector import rebrowser_detector
+
 
 class BrowserManager:
     _p: Playwright
@@ -24,13 +26,14 @@ class BrowserManager:
 
     def __init__(
         self,
+        *,
         cdp_endpoint_url: str = "http://127.0.0.1:9222",
         pw_expect_timeout: float = 15_000,
         slow_mo: float | None = 2_000,
     ) -> None:
         self.cdp_endpoint_url = cdp_endpoint_url
-        self.slow_mo = slow_mo
         self.pw_expect_timeout = pw_expect_timeout
+        self.slow_mo = slow_mo
 
     async def save_storage_state(self, path: pathlib.Path) -> None:
         path.parent.mkdir(parents=True, exist_ok=True)
@@ -42,7 +45,6 @@ class BrowserManager:
         storage_state: pathlib.Path | str | None = None,
     ) -> AsyncGenerator[BrowserContext]:
         if storage_state:
-            # AI: Playwright 写 storage_state 不创建父目录，首次运行会 FileNotFoundError
             pathlib.Path(storage_state).parent.mkdir(parents=True, exist_ok=True)
         if storage_state and pathlib.Path(storage_state).is_file():
             browser_context = await self._browser.new_context(
@@ -51,9 +53,9 @@ class BrowserManager:
         else:
             browser_context = await self._browser.new_context(no_viewport=True)
         try:
+            await rebrowser_detector(browser_context)
             yield browser_context
             if storage_state:
-                # AI: 放在 try 末尾而非 finally：异常时不保存，也不让保存失败顶掉原始异常
                 await browser_context.storage_state(path=storage_state)
         finally:
             await self._prepare_for_close(browser_context=browser_context)
