@@ -98,8 +98,8 @@ class ChatWorker:
         await self.page.goto(self.target.job_url, wait_until="domcontentloaded")
         # AI: 两种入口精确分流，避免正则一次命中导致的模糊定位
         await pw_expect(self._continue_locator.or_(self._start_locator)).to_be_visible()
-        # AI: 用 count 判存在而非 is_visible：未渲染时 click 会等可见，is_visible 的分流结论无法补救
-        if await self._continue_locator.count():
+        # AI: 上一行已保证两个入口之一可见，这里要问的是「哪一个可见」而非「哪一个存在」；count 会把隐藏的同名链接也算进来
+        if await self._continue_locator.is_visible():
             return await self._greet_from_thread(message=message)
         return await self._greet_from_modal(message=message)
 
